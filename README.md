@@ -52,7 +52,7 @@
 | `js/print.js` | RGB→CMYK、CMYK JPEG 编码（后台线程）、印刷 PDF |
 | `js/art.js` | 生成式中式山水配图（后台线程绘制，可按印刷分辨率重绘） |
 | `js/templates.js` | 作品模板：「蓝调」（人物）、「家私」（家具）两款照片模板主打，另有五款国风生成配图模板 |
-| `img/icons/`、`manifest.webmanifest` | 网站图标（浏览器标签、iOS 主屏幕、安卓）：`python3 tools/make-icons.py <NotoSansSC-Bold.otf>` 生成，字体为 OFL 开源授权 |
+| `manifest.webmanifest`、`js/wechat-share.js` | 添加到主屏幕、微信分享卡片：图标与 theubai.cn 同一套黑银拉丝 U（/icons/） |
 | `img/samples/` | 示范照片（网页尺寸，仅供展示；正式印刷需换成 2500 像素以上的原图） |
 | `sw.js` | 离线缓存（只缓存网页文件，不碰账号与云端保存接口） |
 | `server/rili_api.py` | 云端保存服务：台历设计与用户上传的照片，按 UBAI 账号隔离；注销账号时一并删除 |

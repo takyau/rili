@@ -80,7 +80,11 @@
       all: () => tx('readonly', (st) => st.getAll()).catch(() => [])
     };
   })();
-  async function makeRecord(key, blob, name, crop) {
+  async function makeRecord(key, blob, name, crop, known) {
+    if (known && known.w) { // 已知尺寸并带预览图（模板配图）：主线程不解码大图
+      const url = URL.createObjectURL(blob);
+      return { key, blob, name, w: known.w, h: known.h, url, previewUrl: known.preview ? URL.createObjectURL(known.preview) : url, exportUrl: null, crop: crop || { zoom: 1, cx: 0.5, cy: 0.5 } };
+    }
     const url = URL.createObjectURL(blob);
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('这张图片无法读取')); i.src = url; });
     const w = im.naturalWidth, h = im.naturalHeight;
@@ -433,13 +437,15 @@
   function openAuth(what) {
     const A = ACC();
     if (A && A.openSheet) A.openSheet(what, SRC);
-    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingPress ? '?export=press' : ''))}#${what}`;
+    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingPress ? '?export=press' : ''))}#${what}`; // 选的模板记在本机，回来自动套用
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data || e.data.ubai !== 'auth') return;
     setTimeout(() => {
       renderAcct();
-      if (pendingPress && loggedIn()) { pendingPress = false; pressDialog(); }
+      if (!loggedIn()) return;
+      if (document.body.classList.contains('guest')) afterLogin();
+      if (pendingPress) { pendingPress = false; pressDialog(); }
     }, 380);
   });
   function gateDialog() {
@@ -462,6 +468,151 @@
       <a href="/deploy/" target="_blank" rel="noopener"><b>UBAI 构建部</b><span>想给自己的业务也做一个这样的在线工具？网站、小程序、智能体，交给构建部。</span></a>
     </div>`;
   }
+
+  /* ================= 作品展示：未登录看网站、看台历；要用，先注册 ================= */
+  const TPL = window.CAL_TEMPLATES || [];
+  const ART = window.CalArt;
+  const PENDING_TPL = 'rili.pendingTpl', STARTED = 'rili.started';
+  let pendingTpl = null;
+  const tplState = (t) => sanitize({ ...DEFAULTS, ...t.s, year: 2027, page: 0, guides: false });
+  const pageMonth = (pg) => (pg.kind === 'month' ? pg.month : 0);
+  const artCache = new Map();
+  function artRec(t, month, w) {
+    const k = `${t.id}:${month}:${w}`;
+    if (!artCache.has(k)) {
+      const h = Math.round(w * 2 / 3);
+      artCache.set(k, ART.paintBlob({ seed: t.seed, month, mood: t.mood, w, h }, 0.86).then((b) => {
+        const url = URL.createObjectURL(b); return { w, h, previewUrl: url, exportUrl: url, crop: { zoom: 1, cx: 0.5, cy: 0.5 } };
+      }));
+    }
+    return artCache.get(k);
+  }
+  async function tplPageSvg(t, pg, artW, uid) {
+    const rec = await artRec(t, pageMonth(pg), artW);
+    return L.renderPage(tplState(t), pg, { preview: false, trimView: true, image: () => rec, uid });
+  }
+  const fitBox = (r, mw, mh) => { const k = Math.min(mw / r.size.tw, mh / r.size.th); return { w: Math.round(r.size.tw * k), h: Math.round(r.size.th * k) }; };
+  function pgEl(r, box, cls) { const d = document.createElement('div'); d.className = 'pg' + (cls ? ' ' + cls : ''); d.style.width = box.w + 'px'; d.style.height = box.h + 'px'; d.innerHTML = r.svg; return d; }
+
+  let galleryBuilt = false;
+  async function buildGallery() {
+    if (galleryBuilt || !TPL.length || !ART) return; galleryBuilt = true;
+    const g = $('gallery'); const SHOW = { yuanshan: 4, zhusha: 3, yehang: 9, shuimo: 11 };
+    const cards = TPL.map((t) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'work';
+      b.innerHTML = `<div class="shots"><div class="pg ph" style="width:150px;height:110px"></div></div><div class="meta"><div><b>${t.name}</b><span>${t.note}</span></div><i>翻看 ›</i></div>`;
+      b.onclick = () => openViewer(t); g.appendChild(b); return b;
+    });
+    // 首屏大图：远山的封面 + 四月
+    const t0 = TPL[0]; const st0 = tplState(t0); const ps0 = L.pagesFor(st0);
+    const [rc, rm] = await Promise.all([tplPageSvg(t0, ps0[0], 1500, 'hc'), tplPageSvg(t0, ps0[4], 1500, 'hm')]);
+    const ha = $('heroArt'); const W = ha.clientWidth || 560;
+    ha.replaceChildren(pgEl(rm, fitBox(rm, W * 0.72, 380), 'back'), pgEl(rc, fitBox(rc, W * 0.76, 380), 'front'));
+    for (let i = 0; i < TPL.length; i++) {
+      const t = TPL[i]; const ps = L.pagesFor(tplState(t)); const shots = cards[i].querySelector('.shots');
+      const list = ps.length > 1 ? [ps[0], ps[SHOW[t.id] || 1]] : [ps[0]];
+      const rs = await Promise.all(list.map((pg, j) => tplPageSvg(t, pg, 900, `g${i}-${j}`)));
+      const mw = list.length > 1 ? 150 : 260;
+      shots.replaceChildren(...rs.map((r) => pgEl(r, fitBox(r, mw, 184))));
+    }
+  }
+
+  // —— 逐页翻看 ——
+  let vT = null, vI = 0, vSeq = 0;
+  async function renderViewer() {
+    const ps = L.pagesFor(tplState(vT)); vI = Math.max(0, Math.min(ps.length - 1, vI));
+    $('vLabel').textContent = `${ps[vI].label}　${vI + 1} / ${ps.length}`;
+    $('vPrev').disabled = vI === 0; $('vNext').disabled = vI === ps.length - 1;
+    const seq = ++vSeq; const r = await tplPageSvg(vT, ps[vI], 1500, 'v' + vI);
+    if (seq !== vSeq) return;
+    const st = $('vPage').parentNode; const box = fitBox(r, st.clientWidth - 110, st.clientHeight - 36);
+    const el = $('vPage'); el.style.width = box.w + 'px'; el.style.height = box.h + 'px'; el.innerHTML = r.svg;
+    // 预先画好下一页，翻得顺
+    if (vI + 1 < ps.length) artRec(vT, pageMonth(ps[vI + 1]), 1500);
+  }
+  function openViewer(t) {
+    vT = t; vI = 0; $('vName').textContent = t.name; $('vNote').textContent = t.note;
+    $('vUse').textContent = loggedIn() ? '用这个模板' : '注册后用这个模板';
+    $('viewer').hidden = false; requestAnimationFrame(renderViewer);
+  }
+  const closeViewer = () => { $('viewer').hidden = true; };
+  window.addEventListener('resize', () => { if (!$('viewer').hidden) renderViewer(); });
+  $('vClose').onclick = closeViewer;
+  $('viewer').addEventListener('click', (e) => { if (e.target === $('viewer')) closeViewer(); });
+  $('vPrev').onclick = () => { vI--; renderViewer(); };
+  $('vNext').onclick = () => { vI++; renderViewer(); };
+  $('vUse').onclick = () => useTemplate(vT);
+  document.addEventListener('keydown', (e) => {
+    if ($('viewer').hidden) return;
+    if (e.key === 'Escape') closeViewer();
+    if (e.key === 'ArrowLeft' && vI > 0) { vI--; renderViewer(); }
+    if (e.key === 'ArrowRight') { vI++; renderViewer(); }
+  });
+
+  /** 要用：没登录先注册（记住选的模板，注册好自动套用） */
+  function useTemplate(t) {
+    if (!loggedIn()) {
+      pendingTpl = t; try { localStorage.setItem(PENDING_TPL, JSON.stringify({ id: t.id, at: Date.now() })); } catch (e) { /* ignore */ }
+      openAuth('register'); return;
+    }
+    if (Object.keys(images).length) {
+      modal(`套用「${t.name}」`, `<p>套用后，尺寸、配色、字体会换成「${t.name}」，<b>当前的全部照片会被替换</b>。之后可以再换成你自己的照片。</p>`,
+        [['取消', 'ghost', closeModal], ['套用', 'primary', () => { closeModal(); applyTemplate(t); }]]);
+    } else applyTemplate(t);
+  }
+  /** 套用模板：按印刷分辨率重新绘制每一页的配图 */
+  async function applyTemplate(t) {
+    closeViewer(); enterEditor();
+    Object.assign(state, tplState(t), { guides: true });
+    for (const k of Object.keys(images)) dropRecord(k);
+    save(); syncers.forEach((f) => f());
+    const ps = pages();
+    // 配图框在 300 DPI 下需要的像素（封面图片区更大，取两者较大者），图片按 3:2 绘制、铺满裁切框
+    const need = (ratio) => { const R0 = L.regions({ ...state, imgRatio: ratio }, L.PAPERS[state.paper].w, L.PAPERS[state.paper].h, 3); return R0.img ? Math.max(R0.img.w, R0.img.h * 1.5) : 0; };
+    const w = Math.min(4200, Math.max(1200, Math.ceil(Math.max(need(state.imgRatio), need(Math.max(state.imgRatio, 0.62))) / 25.4 * 320)));
+    renderAll();
+    const order = [state.page, ...ps.map((_, i) => i).filter((i) => i !== state.page)];
+    let done = 0;
+    toast(`正在绘制「${t.name}」配图…`, 0);
+    const h = Math.round(w * 2 / 3);
+    await Promise.all(order.map((i) => ART.paintPair({ seed: t.seed, month: pageMonth(ps[i]), mood: t.mood, w, h }, 0.92, 1400)
+      .then((r) => makeRecord(ps[i].key, r.blob, `${t.name} · ${ps[i].label}.jpg`, null, { w, h, preview: r.preview }))
+      .then((rec) => {
+        images[ps[i].key] = rec; DB.put(rec); done++;
+        toast(`正在绘制「${t.name}」配图 ${done} / ${ps.length}…`, 0);
+        if (i === state.page) renderMain();
+        scheduleFilm();
+      })));
+    try { localStorage.setItem(STARTED, '1'); localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ }
+    renderAll();
+    toast(`已套用「${t.name}」。点页面上的照片可以拖动取景，用「选择照片」换成你自己的`, 4500);
+  }
+  function takePendingTpl() {
+    if (pendingTpl) { const t = pendingTpl; pendingTpl = null; return t; }
+    try {
+      const j = JSON.parse(localStorage.getItem(PENDING_TPL) || 'null');
+      if (j && Date.now() - j.at < 86400000) return TPL.find((t) => t.id === j.id) || null;
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  // —— 两种界面 ——
+  function enterEditor() {
+    document.body.classList.remove('guest', 'show-gallery'); closeViewer();
+    renderAcct(); requestAnimationFrame(() => { renderAll(); });
+  }
+  function showGuest() { document.body.classList.add('guest'); renderAcct(); buildGallery(); }
+  function afterLogin() {
+    const t = takePendingTpl();
+    let first = false; try { first = !localStorage.getItem(STARTED); } catch (e) { /* ignore */ }
+    if (t) return applyTemplate(t);
+    enterEditor();
+    if (first && !Object.keys(images).length && TPL[0]) applyTemplate(TPL[0]); // 第一次进来：先给一本好看的样子，再换照片
+    else { try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ } }
+  }
+  document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.auth)));
+  $('openGallery').onclick = () => { document.body.classList.add('show-gallery'); buildGallery(); window.scrollTo(0, 0); };
+  $('backToEditor').onclick = () => { document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); }); };
 
   /* ================= 导出 ================= */
   let toastTimer = 0;
@@ -581,13 +732,14 @@
     buildControls();
     syncers.forEach((f) => f());
     bindCanvas();
-    renderAll();
+    if (loggedIn()) renderAll(); else showGuest();
     $('lookup').value = `${state.year}-01-01`; $('lookupResult').innerHTML = dayDetailHtml(`${state.year}-01-01`);
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); } catch (e) { /* 忽略损坏记录 */ } } }
-    if (recs && recs.length) renderAll();
+    if (recs && recs.length && loggedIn()) renderAll();
     save();
     renderAcct();
+    if (loggedIn()) afterLogin();
     const q = new URLSearchParams(location.search);
     if (q.get('verified') === '1') toast('邮箱已确认，可以导出印刷文件了');
     if (q.get('export') === 'press') { if (loggedIn()) pressDialog(); else { pendingPress = true; gateDialog(); } }

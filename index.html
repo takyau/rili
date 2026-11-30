@@ -6,12 +6,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>日历工房 · 做一本自己的台历 · UBAI 前线部署</title>
 <link rel="canonical" href="https://theubai.cn/rili/">
-<meta name="description" content="免费在线制作台历、挂历：选尺寸、放照片，一键导出可直接交给印刷厂的印刷文件（CMYK、3 毫米出血、裁切线）。照片只在你的浏览器里处理，不会上传。">
+<meta name="description" content="日历工房：在线制作台历、挂历。五款中式模板、五种常用尺寸，农历节气与放假安排准确，一键导出印刷厂直接能用的 CMYK 印刷文件。由 UBAI 构建部构建、UBAI 飞脚制作部设计。">
 <meta name="theme-color" content="#F6F2EA">
 <meta property="og:title" content="日历工房 · 做一本自己的台历">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。照片不上传，免费使用。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=4">
+<link rel="stylesheet" href="css/app.css?v=5">
 </head>
 <body>
 <header class="topbar">
@@ -24,11 +24,62 @@
   </div>
   <div class="top-actions">
     <span class="acct" id="acct"></span>
-    <button class="btn" data-export="image" title="保存当前页为高清图片，适合分享">保存图片</button>
-    <button class="btn" data-export="home" title="用自己的打印机打印，按实际尺寸">家用打印</button>
-    <button class="btn primary" data-export="press" title="CMYK、3 毫米出血、裁切线，可直接交给印刷厂">导出印刷文件</button>
+    <button class="btn ghost editor-only" type="button" id="openGallery">作品与模板</button>
+    <button class="btn editor-only" data-export="image" title="保存当前页为高清图片，适合分享">保存图片</button>
+    <button class="btn editor-only" data-export="home" title="用自己的打印机打印，按实际尺寸">家用打印</button>
+    <button class="btn primary editor-only" data-export="press" title="CMYK、3 毫米出血、裁切线，可直接交给印刷厂">导出印刷文件</button>
   </div>
 </header>
+
+<!-- 未登录：作品展示（看网站、看台历）；一旦要用，先注册 -->
+<section class="showcase" id="showcase" hidden>
+  <div class="hero">
+    <div class="hero-text">
+      <p class="eyebrow">日历工房 · 二〇二七 — 二〇三二</p>
+      <h2>做一本<br><em>自己的台历。</em></h2>
+      <p class="lead">选尺寸、放照片，导出印刷厂直接能用的文件。农历、节气、法定节日与放假安排准确到每一天，字号按纸张大小与阅读距离设定，排版清雅耐看。</p>
+      <div class="hero-cta guest-only">
+        <button class="btn primary big" type="button" data-auth="register">免费注册，开始制作</button>
+        <button class="btn big ghost" type="button" data-auth="login">已有账号，登录</button>
+      </div>
+      <div class="hero-cta member-only">
+        <button class="btn primary big" type="button" id="backToEditor">回到我的台历</button>
+      </div>
+      <p class="by">由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+    </div>
+    <div class="hero-art" id="heroArt" aria-hidden="true"></div>
+  </div>
+
+  <div class="gallery-head">
+    <h3>作品与模板</h3>
+    <p>点开任意一本，逐页翻看。<span class="guest-only">注册后可直接套用，再换成你自己的照片。</span><span class="member-only">点「用这个模板」即可套用，再换成你自己的照片。</span></p>
+  </div>
+  <div class="gallery" id="gallery"></div>
+
+  <div class="features">
+    <div><b>历法准确</b><span>天文推算并与香港天文台历表逐日核对；2027 年放假调休依国务院通知标注。</span></div>
+    <div><b>印厂直接能用</b><span>CMYK、3 毫米出血、裁切线、装订孔安全区，附印刷说明。</span></div>
+    <div><b>字大清楚</b><span>按纸张与阅读距离设定字号下限，小台历也看得清。</span></div>
+    <div><b>照片不上传</b><span>照片只在你的浏览器里处理，不经过任何服务器。</span></div>
+  </div>
+  <div class="final-cta guest-only">
+    <p>五款模板，五种常用尺寸，免费注册即可开始。</p>
+    <button class="btn primary big" type="button" data-auth="register">免费注册，开始制作</button>
+  </div>
+  <footer class="credits wide">
+    <p class="made">日历工房由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+    <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
+  </footer>
+</section>
+
+<!-- 作品翻看 -->
+<div class="viewer" id="viewer" hidden>
+  <div class="viewer-card">
+    <div class="viewer-head"><div><b id="vName"></b><span id="vNote"></span></div><button class="icon" type="button" id="vClose" aria-label="关闭">×</button></div>
+    <div class="viewer-stage"><button class="nav" type="button" id="vPrev" aria-label="上一页">‹</button><div class="viewer-page" id="vPage"></div><button class="nav" type="button" id="vNext" aria-label="下一页">›</button></div>
+    <div class="viewer-foot"><span id="vLabel"></span><button class="btn primary" type="button" id="vUse">用这个模板开始制作</button></div>
+  </div>
+</div>
 
 <main class="workspace">
   <aside class="panel" id="panel">
@@ -108,7 +159,7 @@
     </section>
     <footer class="credits">
       <p class="made">日历工房由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
-      <p>照片只在你的浏览器里处理，不会上传。设计免费，导出印刷文件需登录（免费注册）。</p>
+      <p>照片只在你的浏览器里处理，不会上传。</p>
       <p>历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
       <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
     </footer>
@@ -138,14 +189,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=4"></script>
-<script src="js/data/holidays.js?v=4"></script>
-<script src="js/calendar-core.js?v=4"></script>
-<script src="js/layout.js?v=4"></script>
-<script src="js/export.js?v=4"></script>
-<script src="js/print.js?v=4"></script>
+<script src="js/data/lunar-data.js?v=5"></script>
+<script src="js/data/holidays.js?v=5"></script>
+<script src="js/calendar-core.js?v=5"></script>
+<script src="js/layout.js?v=5"></script>
+<script src="js/export.js?v=5"></script>
+<script src="js/print.js?v=5"></script>
+<script src="js/art.js?v=5"></script>
+<script src="js/templates.js?v=5"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=4"></script>
+<script src="js/app.js?v=5"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

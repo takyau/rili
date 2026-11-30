@@ -1,12 +1,20 @@
 :root {
-  --paper: #F6F2EA;
-  --panel: #FBF9F4;
-  --ink: #26221F;
-  --sub: #6F665D;
-  --faint: #B8AEA1;
-  --line: #E4DCCF;
-  --accent: #B0372A;
-  --accent-soft: #F3E3DD;
+  /* UBAI 前线部署品牌色（与 theubai.cn、账号页一致） */
+  --black: #0e0f0d;
+  --stage-dark: #151613;
+  --paper: #f6f5f1;
+  --panel: #fbfbf9;
+  --ink: #171913;
+  --sub: #666a60;
+  --faint: #9a9d93;
+  --line: #dcdcd4;
+  --accent: #c03a52;
+  --accent-soft: #f7e3e7;
+  --wine-soft: #e27a90;
+  --wine-deep: #9a2238;
+  --wine-grad: linear-gradient(100deg, #e27a90, #c03a52 55%, #9a2238);
+  --on-dark: #f6f5f1;
+  --on-dark-sub: #9a9d93;
   --ok: #3E6B5A;
   --radius: 8px;
   --ui: "PingFang SC", "Hiragino Sans GB", "Source Han Sans SC", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
@@ -281,3 +289,66 @@ body.guest .showcase, body.show-gallery .showcase { display: block !important; }
 .cross .lg img { height: 100%; width: auto; }
 .cross .lg.f img { height: 32px; filter: brightness(0) opacity(.88); }
 @media (max-width: 900px) { .brand p .cobrand { --h: 15px !important; } }
+
+
+/* ================= UBAI 品牌配色层 =================
+ * 深色：页头、首屏、页脚（与 theubai.cn 首页、账号页同一套）；浅色：作品区与编辑器。
+ * 部门标志只放在深色区域：飞脚制作部银色标原样使用，构建部用反白版。 */
+.topbar { background: var(--black); border-bottom-color: #26271f; color: var(--on-dark); }
+.brand h1 { color: var(--on-dark); }
+.brand p { color: var(--on-dark-sub); }
+.seal { background: var(--wine-grad); }
+.topbar .btn { background: transparent; color: var(--on-dark); border-color: #3a3c34; }
+.topbar .btn:hover { border-color: #6b6e63; background: rgba(255,255,255,.04); }
+.topbar .btn.primary, .btn.primary { background: var(--wine-grad); color: #fff; border-color: transparent; }
+.btn.primary:hover { filter: brightness(1.06); background: var(--wine-grad); }
+.btn.big { border-radius: 999px; }
+.acct .who { color: var(--on-dark); }
+.acct .who:hover { background: rgba(255,255,255,.06); }
+.acct .av { background: var(--wine-grad); color: #fff; }
+.btn.primary-soft { background: var(--ink); border-color: var(--ink); }
+.seg button.on { background: var(--ink); }
+.step h2 i { background: var(--ink); }
+.size.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.stage { background: #ebebe5; }
+.film { background: rgba(251,251,249,.8); }
+
+/* 部门标志：深色区原样显示 */
+.cobrand .lg-f img { filter: none; height: calc(var(--h) * 1.1); }
+.cobrand .lg-d img { height: var(--h); }
+.cobrand i { color: #5d6057; }
+
+/* 首屏：通栏深色舞台 */
+.showcase { padding-top: 0; }
+.hero { background: var(--black); color: var(--on-dark); margin: 0 calc(50% - 50vw); padding: 64px max(28px, calc(50vw - 590px)) 72px; min-height: 520px; position: relative; overflow: hidden; }
+.hero::before { content: ""; position: absolute; right: -10%; top: -30%; width: 70%; height: 140%; background: radial-gradient(closest-side, rgba(192,58,82,.22), rgba(192,58,82,0)); pointer-events: none; }
+.hero > * { position: relative; }
+.hero .eyebrow { color: var(--wine-soft); }
+.hero h2 { color: var(--on-dark); }
+.hero h2 em { background: var(--wine-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .lead { color: #b9bbb2; }
+.hero .btn.ghost { color: var(--on-dark); border-color: #3a3c34; background: transparent; }
+.hero .btn.ghost:hover { border-color: #6b6e63; }
+.hero-photo { box-shadow: 0 30px 80px rgba(0,0,0,.55); }
+.by { color: var(--on-dark-sub); }
+
+.eyebrow { color: var(--accent); }
+.gallery-head h3, .features b { color: var(--ink); }
+.work { background: #fff; }
+.work .shots { background: #ebebe5; }
+.work .meta i { color: var(--accent); }
+.final-cta .btn { min-width: 240px; }
+
+/* 页脚：深色，部门标志原样 */
+.credits.wide { background: var(--black); color: var(--on-dark-sub); margin: 56px calc(50% - 50vw) -40px; padding: 40px 28px 44px; }
+.credits.wide a { color: #c9cbc2; border-bottom-color: #3a3c34; }
+.credits.wide .made-t { color: var(--on-dark-sub); }
+.credits .made .made-t + .cobrand { margin-left: 4px; }
+
+/* 编辑器侧栏页脚是浅色：只写文字，不放标志 */
+.panel .credits .made { display: block; color: var(--sub); }
+
+@media (max-width: 900px) {
+  .hero { padding: 36px 16px 44px; margin: 0 -16px; min-height: 0; }
+  .credits.wide { margin: 40px -16px -32px; }
+}

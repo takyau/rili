@@ -464,8 +464,8 @@
   }
   function crossCards() {
     return `<div class="cross">
-      <a href="/flykick/" target="_blank" rel="noopener"><span class="lg f"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></span><span>想要更专业的设计？企业定制台历、品牌视觉、产品图像，交给飞脚。</span></a>
-      <a href="/deploy/" target="_blank" rel="noopener"><span class="lg"><img src="img/brand/ubai-deploy.svg" alt="UBAI 构建部"></span><span>想给自己的业务也做一个这样的在线工具？网站、小程序、智能体，交给构建部。</span></a>
+      <a href="/flykick/" target="_blank" rel="noopener"><b>UBAI 飞脚制作部</b><span>想要更专业的设计？企业定制台历、品牌视觉、产品图像，交给飞脚。</span></a>
+      <a href="/deploy/" target="_blank" rel="noopener"><b>UBAI 构建部</b><span>想给自己的业务也做一个这样的在线工具？网站、小程序、智能体，交给构建部。</span></a>
     </div>`;
   }
 

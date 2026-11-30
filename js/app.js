@@ -477,7 +477,15 @@
   const tplState = (t) => sanitize({ ...DEFAULTS, ...t.s, year: 2027, page: 0, guides: false });
   const pageMonth = (pg) => (pg.kind === 'month' ? pg.month : 0);
   const artCache = new Map();
+  const photoCache = new Map();
+  /** 照片模板的某一页：取图片原始尺寸，取景中心按模板设定 */
+  function photoRec(t, month) {
+    const [src, cx, cy] = t.photos[month];
+    if (!photoCache.has(src)) photoCache.set(src, new Promise((res, rej) => { const im = new Image(); im.onload = () => res({ w: im.naturalWidth, h: im.naturalHeight }); im.onerror = () => rej(new Error('图片加载失败')); im.src = src; }));
+    return photoCache.get(src).then((d) => ({ w: d.w, h: d.h, previewUrl: src, exportUrl: src, crop: { zoom: 1, cx, cy } }));
+  }
   function artRec(t, month, w) {
+    if (t.photos) return photoRec(t, month);
     const k = `${t.id}:${month}:${w}`;
     if (!artCache.has(k)) {
       const h = Math.round(w * 2 / 3);
@@ -497,23 +505,25 @@
   let galleryBuilt = false;
   async function buildGallery() {
     if (galleryBuilt || !TPL.length || !ART) return; galleryBuilt = true;
-    const g = $('gallery'); const SHOW = { yuanshan: 4, zhusha: 3, yehang: 9, shuimo: 11 };
+    const g = $('gallery'); const SHOW = { landiao: 1, jiasi: 1, yuanshan: 4, zhusha: 3, yehang: 9, shuimo: 11 };
     const cards = TPL.map((t) => {
-      const b = document.createElement('button'); b.type = 'button'; b.className = 'work';
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'work' + (t.featured ? ' featured' : '');
       b.innerHTML = `<div class="shots"><div class="pg ph" style="width:150px;height:110px"></div></div><div class="meta"><div><b>${t.name}</b><span>${t.note}</span></div><i>翻看 ›</i></div>`;
       b.onclick = () => openViewer(t); g.appendChild(b); return b;
     });
-    // 首屏大图：远山的封面 + 四月
-    const t0 = TPL[0]; const st0 = tplState(t0); const ps0 = L.pagesFor(st0);
-    const [rc, rm] = await Promise.all([tplPageSvg(t0, ps0[0], 1500, 'hc'), tplPageSvg(t0, ps0[4], 1500, 'hm')]);
+    // 首屏：主图（人物）+ 浮在上面的一页「家私」台历
+    const tj = TPL.find((x) => x.id === 'jiasi') || TPL[0]; const psj = L.pagesFor(tplState(tj));
+    const rj = await tplPageSvg(tj, psj[1], 1500, 'hj');
     const ha = $('heroArt'); const W = ha.clientWidth || 560;
-    ha.replaceChildren(pgEl(rm, fitBox(rm, W * 0.72, 380), 'back'), pgEl(rc, fitBox(rc, W * 0.76, 380), 'front'));
+    const cal = pgEl(rj, fitBox(rj, W * 0.36, 300), 'float'); cal.title = '翻看「家私」台历'; cal.onclick = () => openViewer(tj);
+    ha.appendChild(cal);
+    const band = $('bandOpen'); if (band) band.onclick = () => openViewer(tj);
     for (let i = 0; i < TPL.length; i++) {
       const t = TPL[i]; const ps = L.pagesFor(tplState(t)); const shots = cards[i].querySelector('.shots');
       const list = ps.length > 1 ? [ps[0], ps[SHOW[t.id] || 1]] : [ps[0]];
       const rs = await Promise.all(list.map((pg, j) => tplPageSvg(t, pg, 900, `g${i}-${j}`)));
-      const mw = list.length > 1 ? 150 : 260;
-      shots.replaceChildren(...rs.map((r) => pgEl(r, fitBox(r, mw, 184))));
+      const mw = list.length > 1 ? 150 : 260, mh = t.featured ? 224 : 184;
+      shots.replaceChildren(...rs.map((r) => pgEl(r, fitBox(r, mw, mh))));
     }
   }
 
@@ -567,6 +577,22 @@
     for (const k of Object.keys(images)) dropRecord(k);
     save(); syncers.forEach((f) => f());
     const ps = pages();
+    if (t.photos) {
+      renderAll(); let done = 0;
+      await Promise.all(ps.map((pg, i) => {
+        const [src, cx, cy] = t.photos[pageMonth(pg)];
+        return fetch(src).then((r) => r.blob()).then((b) => makeRecord(pg.key, b, src.split('/').pop(), { zoom: 1, cx, cy })).then((rec) => {
+          images[pg.key] = rec; DB.put(rec); done++;
+          toast(`正在载入「${t.name}」照片 ${done} / ${ps.length}…`, 0);
+          if (i === state.page) renderMain();
+          scheduleFilm();
+        });
+      }));
+      try { localStorage.setItem(STARTED, '1'); localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ }
+      renderAll();
+      toast(`已套用「${t.name}」。示范照片仅供预览，正式印刷请换成你自己的照片`, 5000);
+      return;
+    }
     // 配图框在 300 DPI 下需要的像素（封面图片区更大，取两者较大者），图片按 3:2 绘制、铺满裁切框
     const need = (ratio) => { const R0 = L.regions({ ...state, imgRatio: ratio }, L.PAPERS[state.paper].w, L.PAPERS[state.paper].h, 3); return R0.img ? Math.max(R0.img.w, R0.img.h * 1.5) : 0; };
     const w = Math.min(4200, Math.max(1200, Math.ceil(Math.max(need(state.imgRatio), need(Math.max(state.imgRatio, 0.62))) / 25.4 * 320)));

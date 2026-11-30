@@ -9,9 +9,11 @@
 <meta name="description" content="日历工房：在线制作台历、挂历。五款中式模板、五种常用尺寸，农历节气与放假安排准确，一键导出印刷厂直接能用的 CMYK 印刷文件。由 UBAI 构建部构建、UBAI 飞脚制作部设计。">
 <meta name="theme-color" content="#F6F2EA">
 <meta property="og:title" content="日历工房 · 做一本自己的台历">
+<meta property="og:image" content="https://theubai.cn/rili/img/samples/woman-blue.jpg">
+<link rel="preload" as="image" href="img/samples/woman-blue.jpg">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。照片不上传，免费使用。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=5">
+<link rel="stylesheet" href="css/app.css?v=6">
 </head>
 <body>
 <header class="topbar">
@@ -47,8 +49,20 @@
       </div>
       <p class="by">由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
     </div>
-    <div class="hero-art" id="heroArt" aria-hidden="true"></div>
+    <div class="hero-art" id="heroArt">
+      <img class="hero-photo" src="img/samples/woman-blue.jpg" alt="" width="1350" height="900" fetchpriority="high">
+    </div>
   </div>
+
+  <section class="band" aria-label="家私">
+    <img src="img/samples/armchair-velvet.jpg" alt="" loading="lazy">
+    <div class="band-text">
+      <p class="eyebrow">主打 · 家私</p>
+      <h3>把喜欢的物件，<br>印进每一个月。</h3>
+      <p>一把椅子、一张沙发，就是一年里最耐看的风景。「家私」台历竖版，宣纸配色，十三页一气呵成。</p>
+      <div class="hero-cta"><button class="btn big light" type="button" id="bandOpen">翻看「家私」台历</button><button class="btn big primary guest-only" type="button" data-auth="register">注册，做同款</button></div>
+    </div>
+  </section>
 
   <div class="gallery-head">
     <h3>作品与模板</h3>
@@ -189,16 +203,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=5"></script>
-<script src="js/data/holidays.js?v=5"></script>
-<script src="js/calendar-core.js?v=5"></script>
-<script src="js/layout.js?v=5"></script>
-<script src="js/export.js?v=5"></script>
-<script src="js/print.js?v=5"></script>
-<script src="js/art.js?v=5"></script>
-<script src="js/templates.js?v=5"></script>
+<script src="js/data/lunar-data.js?v=6"></script>
+<script src="js/data/holidays.js?v=6"></script>
+<script src="js/calendar-core.js?v=6"></script>
+<script src="js/layout.js?v=6"></script>
+<script src="js/export.js?v=6"></script>
+<script src="js/print.js?v=6"></script>
+<script src="js/art.js?v=6"></script>
+<script src="js/templates.js?v=6"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=5"></script>
+<script src="js/app.js?v=6"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

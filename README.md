@@ -50,7 +50,8 @@
 | `js/export.js` | PNG（写入 DPI）、ZIP 打包、下载 |
 | `js/print.js` | RGB→CMYK、CMYK JPEG 编码（后台线程）、印刷 PDF |
 | `js/art.js` | 生成式中式山水配图（后台线程绘制，可按印刷分辨率重绘） |
-| `js/templates.js` | 五款作品模板 |
+| `js/templates.js` | 作品模板：「蓝调」（人物）、「家私」（家具）两款照片模板主打，另有五款国风生成配图模板 |
+| `img/samples/` | 示范照片（网页尺寸，仅供展示；正式印刷需换成 2500 像素以上的原图） |
 | `sw.js` | 离线缓存 |
 | `js/app.js` | 交互、图片拖动缩放、偏好保存与旧缓存清理 |
 | `tools/build-lunar-data.mjs` | 天文推算 + 香港天文台历表交叉校验，生成农历数据 |

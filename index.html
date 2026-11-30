@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=19">
+<link rel="stylesheet" href="css/app.css?v=20">
 </head>
 <body>
 <header class="topbar">
@@ -193,6 +193,7 @@
 
   <section class="stage">
     <div class="stage-bar">
+      <button class="fold" type="button" id="foldPanel" aria-controls="panel" aria-expanded="true" title="收起左侧设置（快捷键 \）"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5v13"/><path class="ar" d="M13.5 8l-2 2 2 2"/></svg><span>收起</span></button>
       <button class="nav" id="prev" aria-label="上一页">‹</button>
       <div class="title" id="stageTitle"></div>
       <button class="nav" id="next" aria-label="下一页">›</button>
@@ -233,17 +234,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=19"></script>
-<script src="js/data/holidays.js?v=19"></script>
-<script src="js/calendar-core.js?v=19"></script>
-<script src="js/layout.js?v=19"></script>
-<script src="js/export.js?v=19"></script>
-<script src="js/print.js?v=19"></script>
-<script src="js/art.js?v=19"></script>
-<script src="js/templates.js?v=19"></script>
+<script src="js/data/lunar-data.js?v=20"></script>
+<script src="js/data/holidays.js?v=20"></script>
+<script src="js/calendar-core.js?v=20"></script>
+<script src="js/layout.js?v=20"></script>
+<script src="js/export.js?v=20"></script>
+<script src="js/print.js?v=20"></script>
+<script src="js/art.js?v=20"></script>
+<script src="js/templates.js?v=20"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=19"></script>
-<script src="js/wechat-share.js?v=19"></script>
+<script src="js/app.js?v=20"></script>
+<script src="js/wechat-share.js?v=20"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

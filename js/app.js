@@ -330,6 +330,27 @@
     syncViewZoom();
   }
   window.addEventListener('resize', () => requestAnimationFrame(fitMain));
+  // 画布大小一变（收起/展开左侧、窗口缩放）就重新排版
+  if (window.ResizeObserver) { let ro = 0; new ResizeObserver(() => { cancelAnimationFrame(ro); ro = requestAnimationFrame(fitMain); }).observe($('canvas')); }
+
+  /* ================= 左侧设置：收起 / 展开（只在电脑上；记住选择） ================= */
+  const FOLD_KEY = 'rili.panelFolded';
+  function setFold(on, save = true) {
+    document.body.classList.toggle('folded', on);
+    const b = $('foldPanel'); b.setAttribute('aria-expanded', String(!on));
+    b.querySelector('span').textContent = on ? '设置' : '收起';
+    b.title = on ? '展开左侧设置（快捷键 \\）' : '收起左侧设置（快捷键 \\）';
+    $('panel').inert = on && window.innerWidth > 900;
+    if (save) try { localStorage.setItem(FOLD_KEY, on ? '1' : ''); } catch (e) { /* ignore */ }
+  }
+  $('foldPanel').addEventListener('click', () => setFold(!document.body.classList.contains('folded')));
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== '\\' || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) || window.innerWidth <= 900) return;
+    if (document.body.classList.contains('guest') || !$('viewer').hidden) return;
+    setFold(!document.body.classList.contains('folded'));
+  });
+  try { if (localStorage.getItem(FOLD_KEY)) setFold(true, false); } catch (e) { /* ignore */ }
+  window.addEventListener('resize', () => { $('panel').inert = document.body.classList.contains('folded') && window.innerWidth > 900; });
   let filmTimer = 0;
   const scheduleFilm = () => { clearTimeout(filmTimer); filmTimer = setTimeout(renderFilm, 160); };
   function renderFilm() {

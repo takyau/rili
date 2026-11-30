@@ -634,3 +634,20 @@ select, input[type=text], input[type=date] { min-height: 44px; padding: 8px 12px
   .sync { position: absolute; top: 12px; right: 16px; z-index: 2; margin: 0; gap: 0; font-size: 0; grid-column: auto; }
   .sync::before { width: 12px; height: 12px; box-shadow: 0 0 0 2px var(--wine-2); }
 }
+
+/* ================= 左侧设置收起 / 展开（电脑） ================= */
+.workspace { transition: grid-template-columns .32s cubic-bezier(.2,.8,.2,1); }
+.panel { min-width: 0; }
+body.folded .workspace { grid-template-columns: 0 minmax(0, 1fr); }
+body.folded .panel { overflow: hidden; padding-inline: 0; border-right: 0; visibility: hidden; transition: visibility 0s .32s; }
+.stage-bar { position: relative; }
+.fold { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; font-size: var(--fs-note); transition: border-color .15s, background .15s; }
+.fold:hover { border-color: var(--faint); }
+.fold svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.fold .ar { transition: transform .3s; transform-origin: 12.5px 10px; }
+body.folded .fold { background: var(--ink); color: #F8F4EB; border-color: var(--ink); }
+body.folded .fold .ar { transform: scaleX(-1); }
+@media (max-width: 1100px) and (min-width: 901px) { .fold span { display: none; } .fold { padding: 0 10px; } }
+@media (max-width: 900px) { .fold { display: none; } body.folded .panel { visibility: visible; padding-inline: 18px; overflow: visible; } }
+@media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
+@media (min-width: 901px) { .panel > * { min-width: 352px; } }

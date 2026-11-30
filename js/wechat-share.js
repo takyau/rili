@@ -9,7 +9,7 @@
     title: '日历工房 · 做一本自己的台历',
     desc: '选尺寸、放照片，导出印刷厂直接能用的台历文件。UBAI 构建部 × UBAI 飞脚制作部',
     link: 'https://theubai.cn/rili/',
-    imgUrl: 'https://theubai.cn/rili/img/share-rili.jpg'
+    imgUrl: 'https://theubai.cn/rili/img/share-li.jpg'
   };
   var root = document.documentElement;
   function status(v) { root.setAttribute('data-wechat-share', v); }

@@ -1,0 +1,28 @@
+# 日历工房 (rili)
+
+Online calendar maker, live at https://theubai.cn/rili/. Static site with no dependencies.
+
+## Code layout
+- `js/layout.js`: renders every page as SVG, for both preview and export
+- `js/print.js`: produces CMYK PDFs with bleed and crop marks
+- `js/art.js`: draws the ink-wash artwork
+- `js/app.js`: editor, cloud sync, account panel
+- `server/rili_api.py`: cloud-save service
+
+## Release
+- Release: `sh tools/deploy-aliyun.sh` (runs `tools/verify.mjs` first). Rollback goes back one version.
+- Needs the SSH host alias `ubai-aliyun` pointing at the Alibaba Cloud server.
+- **After changing front-end files**: bump the `?v=` number in `index.html` and `sw.js` together with the `CACHE` name in `sw.js` (`rili-vNN`).
+
+## Account service
+- Registration, login and accounts use the shared UBAI account service in GitHub `takyau/ubai-home` (source in `account/source/`, locally at `~/Projects/ubai-home`).
+- Release it with `bash account/deploy/deploy.sh` (commit first). Release the homepage with `bash deploy/deploy.sh prod`.
+
+## Server-only change
+- rili was added to the WeChat signature allowlist in the Mood service (`/opt/ubai-mood.release-20260930004027/server.mjs`). This change is not in any repo. **If the WeChat share card breaks after a Mood release, check this first.**
+
+## Design rules (required)
+- All interface text, on desktop and mobile, is **at least 17px**. Calendar pages follow the print size of each paper and can be zoomed on the canvas.
+- **Never use black backgrounds** (the owner considers black unlucky). Use UBAI wine red `#7b1a2c` / `#5e1222` / `#4a0d1a` with champagne gold.
+- Browser tab icon: the UBAI black-and-silver brushed U. WeChat share card: the gold 「历」 image `img/share-li.jpg`.
+- Co-branding: UBAI 构建部 × UBAI 飞脚制作部, using the official logos.

@@ -449,6 +449,7 @@
     const map = { saved: ['已保存到账号', 'ok'], pending: ['有改动，稍后自动保存', ''], saving: [detail || '正在保存到账号…', 'busy'], offline: ['网络断开，恢复后自动保存', 'warn'], error: [detail || '保存失败，稍后自动重试', 'warn'], '': ['', ''] };
     const [t, c] = map[s] || map['']; syncText = t;
     el.textContent = t; el.className = 'sync ' + c; el.hidden = !t || !syncUid;
+    const dc = $('dChip'); if (dc) dc.innerHTML = syncBadge();
   }
   async function sha256(blob) {
     const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
@@ -566,8 +567,8 @@
     const el = $('acct'); if (!el) return;
     closeMenu();
     if (!loggedIn()) { el.innerHTML = '<button class="btn ghost" type="button" id="loginBtn">登录 / 注册</button>'; $('loginBtn').onclick = () => openAuth('login'); return; }
-    el.innerHTML = '<button class="who" type="button" id="whoBtn" aria-haspopup="menu" aria-expanded="false"><span class="av">我</span><span class="nm">我的账号</span><span class="caret" aria-hidden="true">▾</span></button>';
-    $('whoBtn').onclick = (e) => { e.stopPropagation(); $('acctMenu') ? closeMenu() : openMenu(); };
+    el.innerHTML = '<button class="who" type="button" id="whoBtn" aria-haspopup="dialog" aria-expanded="false"><span class="av">我</span><span class="nm">我的账号</span><span class="caret" aria-hidden="true">▾</span></button>';
+    $('whoBtn').onclick = (e) => { e.stopPropagation(); openDrawer(); };
     const A = ACC();
     if (A) A.me().then((u) => {
       if (!u) { if (!loggedIn()) renderAcct(); return; }
@@ -578,71 +579,165 @@
     });
   }
   let ME = null;
-  let projectsTotal = null;  // 在构建部 / 飞脚有没有项目：有才显示入口，日历用户不会被带去不相干的地方
-  function openMenu() {
-    const A = ACC();
-    const nm = ME ? (ME.name || (ME.email || '').split('@')[0]) : '';
+  /* ================= 账号面板 =================
+   * 点头像直接打开（无下拉菜单、无二级弹窗）：桌面从右侧滑入，手机从底部升起，可下滑关闭。
+   * 称呼、密码在面板里原地展开编辑；保存状态、我的台历一目了然。 */
+  let projectsTotal = null;
+  const ICON = {
+    tpl: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 2.8v3.4M16 2.8v3.4"/></svg>',
+    user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
+    mail: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+    brief: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.8c0-.7.6-1.3 1.3-1.3h3.4c.7 0 1.3.6 1.3 1.3v1.7M3.5 12.5h17"/></svg>',
+    out: '<svg viewBox="0 0 24 24"><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14M10 16l-4-4 4-4M6 12h10"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',
+    eye: '<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'
+  };
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  function syncBadge() {
     const when = sync.updated ? new Date(sync.updated * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
-    const st = sync.dirty || pushing ? (syncText || '正在保存…') : `台历已保存到账号${when ? ' · ' + when : ''}`;
-    const m = document.createElement('div'); m.className = 'acct-menu'; m.id = 'acctMenu'; m.setAttribute('role', 'menu');
-    m.innerHTML = `<div class="mh"><span class="av">${(nm || '我').charAt(0).toUpperCase()}</span><div><b>${esc(nm || '我的账号')}</b><span>${esc(ME && ME.email ? ME.email : '')}</span></div></div>
-      <p class="mst ${sync.dirty ? '' : 'ok'}">${esc(st)}</p>
-      <button type="button" role="menuitem" data-a="tpl">换个模板</button>
-      <button type="button" role="menuitem" data-a="name">修改称呼</button>
-      <button type="button" role="menuitem" data-a="pw">修改密码</button>
-      <a role="menuitem" data-a="proj" href="/account/" target="_blank" rel="noopener" hidden>我在构建部、飞脚的项目<small id="projN"></small></a>
-      <button type="button" role="menuitem" data-a="out" class="out">退出登录</button>`;
-    $('acct').appendChild(m); $('whoBtn').setAttribute('aria-expanded', 'true');
-    const showProj = (n) => { const l = m.querySelector('[data-a="proj"]'); if (l && n > 0) { l.hidden = false; m.querySelector('#projN').textContent = `${n} 个项目`; } };
+    const busy = sync.dirty || pushing;
+    return `<span class="d-chip ${busy ? 'busy' : 'ok'}"><i></i>${esc(busy ? (syncText || '正在保存…') : `已保存到账号${when ? ' · ' + when : ''}`)}</span>`;
+  }
+  function openDrawer() {
+    const A = ACC(); const u = ME || {};
+    const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
+    const P = L.PAPERS[state.paper]; const ps = pages(); const n = Object.keys(images).filter((k) => k !== 'all').length;
+    const since = u.since ? u.since.replace(/-/g, '.') + ' 加入' : '';
+    $('dBody').innerHTML = `
+      <header class="d-hero">
+        <span class="d-av">${esc(nm.charAt(0).toUpperCase())}</span>
+        <div class="d-who"><h3 id="dName">${esc(nm)}</h3><p>${esc(u.email || '')}${since ? ' · ' + since : ''}</p></div>
+        <div id="dChip">${syncBadge()}</div>
+      </header>
+      <section class="d-cal">
+        <div class="d-thumb" id="dThumb"></div>
+        <div class="d-cal-info">
+          <small>我的台历</small>
+          <b>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'}</b>
+          <span>${esc(P.name)} · ${ps.length} 页${n ? ` · ${n} 张配图` : ''}</span>
+          <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button><button class="btn small" type="button" data-act="tpl">换个模板</button></div>
+        </div>
+      </section>
+      <p class="d-sec">账号</p>
+      <div class="d-list">
+        <div class="d-row" data-row="name">
+          <button class="d-head" type="button" aria-expanded="false"><span class="ic">${ICON.user}</span><span class="lb">称呼</span><span class="val" id="dNameVal">${esc(u.name || '未填写')}</span><span class="cv">${ICON.chev}</span></button>
+          <div class="d-fold"><div class="d-inner">
+            <div class="d-input"><input type="text" id="dNameIn" maxlength="40" placeholder="例如：小王、王女士" value="${esc(u.name || '')}" autocomplete="nickname"><span class="cnt" id="dNameCnt"></span></div>
+            <div class="d-btns"><button class="btn small ghost" type="button" data-cancel>取消</button><button class="btn small primary" type="button" id="dNameSave">保存</button></div>
+            <p class="d-err" id="dNameErr"></p>
+          </div></div>
+        </div>
+        <div class="d-row static"><div class="d-head"><span class="ic">${ICON.mail}</span><span class="lb">登录邮箱</span><span class="val">${esc(u.email || '')}</span></div></div>
+        <div class="d-row" data-row="pw">
+          <button class="d-head" type="button" aria-expanded="false"><span class="ic">${ICON.lock}</span><span class="lb">密码</span><span class="val" id="dPwVal">修改</span><span class="cv">${ICON.chev}</span></button>
+          <div class="d-fold"><div class="d-inner">
+            ${u.has_pw !== false ? `<div class="d-input pw"><input type="password" id="dOld" placeholder="原密码" autocomplete="current-password"><button type="button" class="eye" aria-label="显示密码">${ICON.eye}</button></div>` : ''}
+            <div class="d-input pw"><input type="password" id="dNew" placeholder="新密码" autocomplete="new-password"><button type="button" class="eye" aria-label="显示密码">${ICON.eye}</button></div>
+            <div class="d-input pw"><input type="password" id="dNew2" placeholder="再输一次新密码" autocomplete="new-password"><button type="button" class="eye" aria-label="显示密码">${ICON.eye}</button></div>
+            <ul class="d-rules"><li id="rLen">至少 8 位</li><li id="rSame">两次输入一致</li></ul>
+            <p class="d-note">改好后，其他设备上的登录会退出，这台设备保持登录。</p>
+            <div class="d-btns"><button class="btn small ghost" type="button" data-cancel>取消</button><button class="btn small primary" type="button" id="dPwSave" disabled>保存新密码</button></div>
+            <p class="d-err" id="dPwErr"></p>
+          </div></div>
+        </div>
+      </div>
+      <div class="d-list" id="dProj" hidden>
+        <a class="d-row link" href="/account/" target="_blank" rel="noopener"><div class="d-head"><span class="ic">${ICON.brief}</span><span class="lb">我在构建部、飞脚的项目</span><span class="val" id="dProjN"></span><span class="cv">${ICON.chev}</span></div></a>
+      </div>
+      <button class="d-out" type="button" data-act="out"><span class="ic">${ICON.out}</span>退出登录</button>
+      <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
+    // 封面缩略图（与页面同一套排版）
+    try {
+      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, uid: 'drw' });
+      const k = Math.min(96 / r.size.tw, 120 / r.size.th);
+      const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
+    } catch (e) { /* ignore */ }
+    const showProj = (c) => { if (c > 0) { $('dProj').hidden = false; $('dProjN').textContent = `${c} 个`; } };
     if (projectsTotal !== null) showProj(projectsTotal);
     else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });
-    m.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-a]'); if (!t || t.dataset.a === 'proj') { closeMenu(); return; }
-      closeMenu();
-      if (t.dataset.a === 'tpl') $('openGallery').click();
-      if (t.dataset.a === 'name') editName();
-      if (t.dataset.a === 'pw') changePassword();
-      if (t.dataset.a === 'out') logout();
-    });
+    bindDrawer();
+    const w = $('acctDrawer'); w.hidden = false; document.documentElement.classList.add('d-lock');
+    requestAnimationFrame(() => requestAnimationFrame(() => w.classList.add('on')));
+    const wb = $('whoBtn'); if (wb) wb.setAttribute('aria-expanded', 'true');
+    setTimeout(() => w.querySelector('.drawer').focus(), 60);
   }
-  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  /** 修改称呼：只改称呼，其余资料原样保留 */
-  function editName() {
-    const A = ACC(); if (!A || !ME) return;
-    modal('修改称呼', `<label class="field"><span>称呼</span><input type="text" id="fName" maxlength="40" value="${esc(ME.name || '')}" placeholder="例如：小王、王女士"></label><p class="form-err" id="fErr"></p>`,
-      [['取消', 'ghost', closeModal], ['保存', 'primary', async (e) => {
-        const name = $('fName').value.trim(); if (!name) { $('fErr').textContent = '请填一个称呼'; return; }
-        e.target.disabled = true;
-        const j = await A.api('me', { name, wechat: ME.wechat || '', company: ME.company || '' });
-        e.target.disabled = false;
-        if (j._code !== 200) { $('fErr').textContent = j.error || '没保存成功，请再试一次'; return; }
-        ME = j.user; A.reset(ME); closeModal(); renderAcct(); toast('称呼已更新');
-      }]]);
-    setTimeout(() => { const i = $('fName'); if (i) { i.focus(); i.select(); } }, 50);
+  function closeDrawer() {
+    const w = $('acctDrawer'); if (!w || w.hidden) return;
+    w.classList.remove('on'); document.documentElement.classList.remove('d-lock');
+    const wb = $('whoBtn'); if (wb) wb.setAttribute('aria-expanded', 'false');
+    setTimeout(() => { if (!w.classList.contains('on')) { w.hidden = true; w.querySelector('.drawer').style.transform = ''; } }, 420);
   }
-  /** 修改密码：改好后其他设备上的登录会退出，这台设备保持登录 */
-  function changePassword() {
-    const A = ACC(); if (!A || !ME) return;
-    const old = ME.has_pw !== false;
-    modal('修改密码', `${old ? '<label class="field"><span>原密码</span><input type="password" id="fOld" autocomplete="current-password"></label>' : ''}
-      <label class="field"><span>新密码（至少 8 位）</span><input type="password" id="fNew" autocomplete="new-password" minlength="8"></label>
-      <label class="field"><span>再输一次新密码</span><input type="password" id="fNew2" autocomplete="new-password" minlength="8"></label>
-      <p class="hint">改好后，其他设备上的登录会退出，这台设备保持登录。忘记原密码，可以退出后在登录页点「忘记密码」。</p><p class="form-err" id="fErr"></p>`,
-      [['取消', 'ghost', closeModal], ['保存新密码', 'primary', async (e) => {
-        const pw = $('fNew').value, pw2 = $('fNew2').value;
-        if (pw.length < 8) { $('fErr').textContent = '新密码至少 8 位'; return; }
-        if (pw !== pw2) { $('fErr').textContent = '两次输入的新密码不一样'; return; }
-        e.target.disabled = true;
-        const j = await A.api('password', { old: old ? $('fOld').value : '', pw });
-        e.target.disabled = false;
-        if (j._code !== 200) { $('fErr').textContent = j.error || '没改成功，请再试一次'; return; }
-        closeModal(); toast('密码已修改');
-      }]]);
-    setTimeout(() => { const i = $(old ? 'fOld' : 'fNew'); if (i) i.focus(); }, 50);
+  const closeMenu = closeDrawer;
+  function toggleRow(row, open) {
+    const d = $('dBody');
+    d.querySelectorAll('.d-row.open').forEach((r) => { if (r !== row) { r.classList.remove('open'); r.querySelector('.d-head').setAttribute('aria-expanded', 'false'); } });
+    const on = open !== undefined ? open : !row.classList.contains('open');
+    row.classList.toggle('open', on); row.querySelector('.d-head').setAttribute('aria-expanded', on ? 'true' : 'false');
+    if (on) setTimeout(() => { const i = row.querySelector('input'); if (i) { i.focus(); if (i.type === 'text') i.select(); } }, 260);
   }
-  function closeMenu() { const m = $('acctMenu'); if (m) m.remove(); const b = $('whoBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
-  document.addEventListener('click', (e) => { if (!e.target.closest('#acctMenu')) closeMenu(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  function bindDrawer() {
+    const A = ACC(); const d = $('dBody');
+    d.querySelectorAll('.d-row[data-row] > .d-head').forEach((h) => h.addEventListener('click', () => toggleRow(h.parentNode)));
+    d.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => toggleRow(b.closest('.d-row'), false)));
+    d.querySelectorAll('.eye').forEach((b) => b.addEventListener('click', () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
+    d.querySelector('[data-act="close"]').onclick = closeDrawer;
+    d.querySelector('[data-act="tpl"]').onclick = () => { closeDrawer(); $('openGallery').click(); };
+    d.querySelector('[data-act="out"]').onclick = () => { closeDrawer(); logout(); };
+    // 称呼
+    const ni = $('dNameIn'), cnt = () => { $('dNameCnt').textContent = `${ni.value.length} / 40`; };
+    ni.addEventListener('input', cnt); cnt();
+    const saveName = async () => {
+      const name = ni.value.trim(); const btn = $('dNameSave');
+      if (!name) { $('dNameErr').textContent = '请填一个称呼'; return; }
+      if (name === (ME.name || '')) { toggleRow(ni.closest('.d-row'), false); return; }
+      btn.classList.add('loading'); btn.disabled = true; $('dNameErr').textContent = '';
+      const j = await A.api('me', { name, wechat: ME.wechat || '', company: ME.company || '' });
+      btn.classList.remove('loading'); btn.disabled = false;
+      if (j._code !== 200) { $('dNameErr').textContent = j.error || '没保存成功，请再试一次'; return; }
+      ME = j.user; A.reset(ME);
+      $('dNameVal').textContent = ME.name; $('dName').textContent = ME.name; d.querySelector('.d-av').textContent = ME.name.charAt(0).toUpperCase();
+      doneRow(ni.closest('.d-row'), $('dNameVal'), ME.name); renderAcct(); 
+    };
+    $('dNameSave').onclick = saveName;
+    ni.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveName(); if (e.key === 'Escape') { e.stopPropagation(); toggleRow(ni.closest('.d-row'), false); } });
+    // 密码：实时校验
+    const nw = $('dNew'), nw2 = $('dNew2'), od = $('dOld');
+    const check = () => {
+      const okLen = nw.value.length >= 8, okSame = okLen && nw.value === nw2.value;
+      $('rLen').classList.toggle('ok', okLen); $('rSame').classList.toggle('ok', okSame);
+      $('dPwSave').disabled = !(okLen && okSame && (!od || od.value.length > 0));
+    };
+    [nw, nw2, od].forEach((i) => i && i.addEventListener('input', () => { $('dPwErr').textContent = ''; check(); }));
+    const savePw = async () => {
+      const btn = $('dPwSave'); if (btn.disabled) return;
+      btn.classList.add('loading'); btn.disabled = true;
+      const j = await A.api('password', { old: od ? od.value : '', pw: nw.value });
+      btn.classList.remove('loading'); check();
+      if (j._code !== 200) { $('dPwErr').textContent = j.error || '没改成功，请再试一次'; if (od && /原密码/.test(j.error || '')) { od.focus(); od.select(); } return; }
+      [nw, nw2, od].forEach((i) => { if (i) i.value = ''; }); check();
+      doneRow(nw.closest('.d-row'), $('dPwVal'), '修改');
+    };
+    $('dPwSave').onclick = savePw;
+    [nw, nw2, od].forEach((i) => i && i.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePw(); if (e.key === 'Escape') { e.stopPropagation(); toggleRow(i.closest('.d-row'), false); } }));
+  }
+  /** 保存成功：收起这一行，值旁边亮一下「已更新」 */
+  function doneRow(row, valEl, text) {
+    toggleRow(row, false);
+    valEl.innerHTML = `<span class="d-ok">${ICON.check}已更新</span>`;
+    setTimeout(() => { valEl.textContent = text; }, 2200);
+  }
+  // 关闭：点背景、×、Esc；手机上向下拖动面板
+  $('acctDrawer').addEventListener('click', (e) => { if (e.target.closest('[data-close]')) closeDrawer(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('acctDrawer').hidden) closeDrawer(); });
+  (() => {
+    const dr = $('acctDrawer').querySelector('.drawer'); let y0 = null, dy = 0;
+    dr.addEventListener('touchstart', (e) => { if (window.innerWidth > 900 || $('dBody').scrollTop > 0 || e.target.closest('input, button.eye')) { y0 = null; return; } y0 = e.touches[0].clientY; dy = 0; dr.style.transition = 'none'; }, { passive: true });
+    dr.addEventListener('touchmove', (e) => { if (y0 === null) return; dy = Math.max(0, e.touches[0].clientY - y0); dr.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    dr.addEventListener('touchend', () => { if (y0 === null) return; dr.style.transition = ''; if (dy > 110) closeDrawer(); else dr.style.transform = ''; y0 = null; });
+  })();
   /** 退出：先把改动保存到账号，再清掉本机副本（共用电脑上不留下照片），回到作品展示首页 */
   async function logout() {
     const A = ACC();

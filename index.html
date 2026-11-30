@@ -13,7 +13,7 @@
 <link rel="preload" as="image" href="img/samples/woman-blue.jpg">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。台历跟着账号走，换设备也能接着做。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=13">
+<link rel="stylesheet" href="css/app.css?v=14">
 </head>
 <body>
 <header class="topbar">
@@ -193,6 +193,17 @@
   </section>
 </main>
 
+<!-- 账号面板：桌面从右侧滑入，手机从底部升起 -->
+<div class="drawer-wrap" id="acctDrawer" hidden>
+  <div class="drawer-bg" data-close></div>
+  <aside class="drawer" role="dialog" aria-modal="true" aria-labelledby="dName" tabindex="-1">
+    <i class="grab" aria-hidden="true"></i>
+    <button class="d-x" type="button" data-close aria-label="关闭">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="d-body" id="dBody"></div>
+  </aside>
+</div>
 <div class="popover" id="pop" hidden></div>
 <div class="toast" id="toast" hidden></div>
 <div class="modal" id="modal" hidden>
@@ -205,16 +216,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=13"></script>
-<script src="js/data/holidays.js?v=13"></script>
-<script src="js/calendar-core.js?v=13"></script>
-<script src="js/layout.js?v=13"></script>
-<script src="js/export.js?v=13"></script>
-<script src="js/print.js?v=13"></script>
-<script src="js/art.js?v=13"></script>
-<script src="js/templates.js?v=13"></script>
+<script src="js/data/lunar-data.js?v=14"></script>
+<script src="js/data/holidays.js?v=14"></script>
+<script src="js/calendar-core.js?v=14"></script>
+<script src="js/layout.js?v=14"></script>
+<script src="js/export.js?v=14"></script>
+<script src="js/print.js?v=14"></script>
+<script src="js/art.js?v=14"></script>
+<script src="js/templates.js?v=14"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=13"></script>
+<script src="js/app.js?v=14"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

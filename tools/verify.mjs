@@ -1,0 +1,101 @@
+#!/usr/bin/env node
+/* 历法与排版自动校验：node tools/verify.mjs */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ctx = { console };
+ctx.globalThis = ctx; vm.createContext(ctx);
+for (const f of ['js/data/lunar-data.js', 'js/data/holidays.js', 'js/calendar-core.js', 'js/layout.js'])
+  vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/typeof window !== 'undefined' \? window : globalThis/g, 'globalThis').replace(/window\./g, 'globalThis.'), ctx, { filename: f });
+const C = ctx.CalCore, L = ctx.CalLayout;
+
+let pass = 0, fail = 0;
+const eq = (label, got, want) => { if (JSON.stringify(got) === JSON.stringify(want)) pass++; else { fail++; console.log(`✗ ${label}\n    得到 ${JSON.stringify(got)}\n    应为 ${JSON.stringify(want)}`); } };
+const lun = (y, m, d) => { const l = C.lunarOf(y, m, d); return `${l.monthName}${l.dayName}`; };
+const findEvent = (y, name) => { for (let m = 1; m <= 12; m++) for (let d = 1; d <= C.daysInMonth(y, m); d++) if (C.dayInfo(y, m, d).events.some((e) => e.name === name)) return C.ymd(y, m, d); return null; };
+
+/* ---- 春节 / 闰月（与香港天文台、紫金山天文台历表一致） ---- */
+const SPRING = { 2027: '2027-02-06', 2028: '2028-01-26', 2029: '2029-02-13', 2030: '2030-02-03', 2031: '2031-01-23', 2032: '2032-02-11' };
+for (const [y, d] of Object.entries(SPRING)) eq(`${y} 春节`, findEvent(+y, '春节'), d);
+eq('2028 闰五月起始', lun(2028, 6, 23), '闰五月初一');
+eq('2031 闰三月起始', lun(2031, 4, 22), '闰三月初一');
+eq('2028 闰五月初五不是端午', C.dayInfo(2028, 6, 27).events.map((e) => e.name), []);
+eq('2028 端午（五月初五）', findEvent(2028, '端午节'), '2028-05-28');
+/* ---- 重点节日、节气 ---- */
+eq('2027 清明', findEvent(2027, '清明节'), '2027-04-05');
+eq('2027 端午', findEvent(2027, '端午节'), '2027-06-09');
+eq('2027 中秋', findEvent(2027, '中秋节'), '2027-09-15');
+eq('2027 冬至', findEvent(2027, '冬至'), '2027-12-22');
+eq('农历丁未年腊八（2028-01-04）', findEvent(2028, '腊八节'), '2028-01-04');
+eq('2027 除夕', findEvent(2027, '除夕'), '2027-02-05');
+eq('2027 立冬（近午夜，天文台与推算一致）', findEvent(2027, '立冬'), '2027-11-07');
+eq('2030 中秋', findEvent(2030, '中秋节'), '2030-09-12');
+eq('2032 冬至', findEvent(2032, '冬至'), '2032-12-21');
+eq('2027-01-15 农历', lun(2027, 1, 15), '腊月初八');
+eq('2027-01-15 事件', C.dayInfo(2027, 1, 15).events.map((e) => e.name), ['腊八节']);
+eq('2027 立春', findEvent(2027, '立春'), '2027-02-04');
+/* ---- 星期 ---- */
+eq('2027-01-01 星期', C.dayInfo(2027, 1, 1).weekdayName, '星期五');
+eq('2032-12-31 星期', C.dayInfo(2032, 12, 31).weekdayName, '星期五');
+eq('2028 闰年 2 月', C.daysInMonth(2028, 2), 29);
+eq('2027 2 月（周一起）4 行', C.monthGrid(2027, 2, 1).length, 4);
+eq('2027 5 月（周一起）6 行', C.monthGrid(2027, 5, 1).length, 6);
+/* ---- 2027 放假调休（国办发明电〔2026〕10号） ---- */
+const rest = (y, m, d) => C.dayInfo(y, m, d).rest;
+eq('2027-01-01 休', rest(2027, 1, 1), 'off');
+eq('2027-01-31 班', rest(2027, 1, 31), 'work');
+eq('2027-02-05 除夕休', rest(2027, 2, 5), 'off');
+eq('2027-02-13 休', rest(2027, 2, 13), 'off');
+eq('2027-02-14 班', rest(2027, 2, 14), 'work');
+eq('2027-05-08 班', rest(2027, 5, 8), 'work');
+eq('2027-09-26 班', rest(2027, 9, 26), 'work');
+eq('2027-10-09 班', rest(2027, 10, 9), 'work');
+eq('2027-10-08 平日', rest(2027, 10, 8), null);
+let off = 0, work = 0;
+for (let m = 1; m <= 12; m++) for (let d = 1; d <= C.daysInMonth(2027, m); d++) { const r = rest(2027, m, d); if (r === 'off') off++; if (r === 'work') work++; }
+eq('2027 放假总天数', off, 3 + 9 + 3 + 5 + 1 + 1 + 7);
+eq('2027 补班总天数', work, 5);
+eq('2028 未公布：无休班', rest(2028, 10, 2), null);
+eq('2028 法定节日仍标注', C.dayInfo(2028, 10, 2).legal, '国庆节');
+eq('2027 法定春节 4 天', [...C.legalDays(2027).entries()].filter(([, n]) => n === '春节').length, 4);
+
+/* ---- 排版矩阵：所有纸张 × 模式 × 配图位置 × 月份 ---- */
+const papers = Object.keys(L.PAPERS).filter((k) => k !== 'custom');
+const base = { theme: 'xuan', font: 'song', margin: 10, imgRatio: 0.45, weekStart: 1, textScale: 1, grid: 'rows', showRest: true };
+let checked = 0; const problems = []; const summary = [];
+const fakeImg = () => ({ w: 4000, h: 3000, previewUrl: 'x', exportUrl: 'x', crop: { zoom: 1, cx: 0.5, cy: 0.5 } });
+for (const paper of papers) for (const orient of ['auto']) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) {
+  for (const year of [2027, 2028, 2031]) {
+    for (const scale of [0.85, 1, 1.3]) {
+      const s = { ...base, paper, orient, imgPos, year, textScale: scale };
+      const pages = [{ kind: 'year' }, { kind: 'cover' }, ...Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1 }))];
+      for (const pg of pages) {
+        const r = L.renderPage(s, pg, { image: fakeImg });
+        checked++;
+        if (r.report.violations.length) problems.push({ paper, imgPos, year, scale, page: pg.kind === 'year' ? '全年' : pg.kind === 'cover' ? '封面' : pg.month + '月', v: r.report.violations.slice(0, 3) });
+        if (year === 2027 && scale === 1 && (pg.kind !== 'month' || pg.month === 1)) summary.push([L.PAPERS[paper].name, imgPos, pg.kind === 'year' ? '全年一页' : pg.kind === 'cover' ? '封面' : '单月', r.report.sizes.datePt, r.report.sizes.subPt, r.report.hiddenSub, r.report.droppedLines.join('/')]);
+      }
+    }
+  }
+}
+// 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
+const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
+const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});
+eq('小台历横 1 月 腊八单行（无“初八”单独换行）', /初八<\/text><circle[^>]*\/><text[^>]*>腊八节|>腊八节</.test(r1.svg), true);
+eq('A4 挂历 1 月显示「初八 · 腊八节」', /初八<\/text><circle[^>]*\/><text[^>]*>腊八节/.test(r2.svg), true);
+// 无英文装饰语
+const all = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'year' }, {}).svg + r2.svg;
+eq('成品不含英文装饰语', /YEAR TO REMEMBER|GREGORIAN|LUNAR|SOLAR TERMS/i.test(all), false);
+
+console.log('\n纸张 · 配图 · 模式 · 公历pt · 农历/节日pt · 隐藏次要信息格数 · 省略行');
+for (const row of summary) console.log('  ' + row.join(' · '));
+console.log(`\n排版检查 ${checked} 页，越界/过小 ${problems.length} 页`);
+const agg = {}; for (const p of problems) for (const v of p.v) { const k = `${p.paper}|${p.imgPos}|${p.page}|${v.role}|${v.tooSmall ? "小" : "越界"}`; agg[k] = (agg[k] || 0) + 1; }
+for (const [k, n] of Object.entries(agg)) console.log("   ", n, k);
+for (const p of problems.slice(0, 3)) console.log('  ', JSON.stringify(p));
+if (problems.length) fail++;
+console.log(`\n历法断言：通过 ${pass}，失败 ${fail}`);
+process.exit(fail ? 1 : 0);

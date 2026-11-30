@@ -1,0 +1,651 @@
+/*
+ * 版式引擎：把「纸张 + 参数 + 历法数据」排成 SVG（单位 mm）。
+ * 预览、SVG、PNG、PDF 全部使用同一份 SVG，从根本上保证导出与预览一致。
+ *
+ * 字号规则（pt）——不同纸张由格子实际尺寸动态推导，但不会低于下限：
+ *   单月页  公历数字 ≥ 10pt，农历/节日 ≥ 6.5pt，休/班 ≥ 5.5pt
+ *   全年一页 公历数字 ≥ 6pt， 节日/节气 ≥ 5.5pt（全年页不显示普通农历）
+ * 空间不足时先减少次要信息（农历 → 节日简称 → 隐藏），绝不继续缩小字号。
+ */
+(function (root) {
+  'use strict';
+  const C = root.CalCore;
+  const PT = 25.4 / 72; // 1pt = 0.3528mm
+
+  /*
+   * 常用成品尺寸（毫米）。台历、挂历均为顶部双线圈（W 圈）装订：
+   * bindSafe = 顶部装订孔区域，此范围内不放任何文字（图片可以铺过去）。
+   */
+  const PAPERS = {
+    deskL: { name: '台历 · 横', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历' },
+    deskS: { name: '小台历 · 横', w: 180, h: 120, kind: 'desk', bindSafe: 12, note: '小巧，适合礼赠' },
+    deskP: { name: '台历 · 竖', w: 140, h: 210, kind: 'desk', bindSafe: 13, note: '竖版桌面台历' },
+    wallA4: { name: 'A4 挂历', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },
+    wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '大号挂历，远看清晰' }
+  };
+
+  const BLEED = 3; // 印刷标准出血
+  const RED = '#B0372A';
+  const THEMES = {
+    xuan: { name: '宣纸', paper: '#F8F4EB', ink: '#2A2623', sub: '#6B635A', faint: '#B3A99C', rule: '#DCD3C5', accent: RED, weekend: '#9A4B3C', term: '#4D7262', tint: '#F1E2D9', place: '#EEE8DC' },
+    qingci: { name: '青瓷', paper: '#F3F5F1', ink: '#22302C', sub: '#5F6D67', faint: '#AEB9B3', rule: '#CFD9D3', accent: RED, weekend: '#3F6F63', term: '#3F6F63', tint: '#EADFD8', place: '#E3EAE5' },
+    dailan: { name: '黛蓝', paper: '#F5F5F2', ink: '#1E2838', sub: '#5B6270', faint: '#AEB3BC', rule: '#D5D8DD', accent: RED, weekend: '#3B5577', term: '#3B5577', tint: '#EDE0DA', place: '#E6E8EB' },
+    sumo: { name: '素墨', paper: '#FFFFFF', ink: '#161616', sub: '#5E5E5E', faint: '#B5B5B5', rule: '#DADADA', accent: '#A8302A', weekend: '#5A5A5A', term: '#4A4A4A', tint: '#F3E4E1', place: '#EFEFEF' },
+    zheshi: { name: '赭石', paper: '#F6EEE2', ink: '#3A2A20', sub: '#76604F', faint: '#C2AD99', rule: '#E0CFBC', accent: '#A63E2A', weekend: '#8A5A3B', term: '#5E6E4C', tint: '#EFD9CC', place: '#ECE0D0' }
+  };
+
+  const FONTS = {
+    song: { name: '宋体', cjk: '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Noto Serif SC","SimSun","宋体",serif', num: '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Noto Serif SC","Times New Roman",serif' },
+    hei: { name: '黑体', cjk: '"PingFang SC","Hiragino Sans GB","Source Han Sans SC","Noto Sans CJK SC","Noto Sans SC","Microsoft YaHei","微软雅黑",sans-serif', num: '"PingFang SC","Helvetica Neue","Source Han Sans SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif' },
+    kai: { name: '楷体', cjk: '"Kaiti SC","STKaiti","KaiTi","楷体","Songti SC","STSong",serif', num: '"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC","Times New Roman",serif' }
+  };
+
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const f2 = (v) => Math.round(v * 1000) / 1000;
+  const isCjk = (ch) => /[　-鿿＀-￯]/.test(ch);
+  /** 文字宽度估算（em）：中文字符等宽 1em（所有中文字体一致），数字/西文保守估计 */
+  function emWidth(str, letterSpacing = 0) {
+    let w = 0;
+    for (const ch of str) w += isCjk(ch) ? 1 : /[0-9]/.test(ch) ? 0.6 : ch === ' ' ? 0.3 : /[A-Z]/.test(ch) ? 0.72 : 0.56;
+    return w + letterSpacing * Math.max(0, [...str].length - 1);
+  }
+  const SEP = 0.9; // 「·」分隔占位（em）
+
+  function pageSize(s) {
+    const p = PAPERS[s.paper] || PAPERS.deskL;
+    return { w: p.w, h: p.h, paper: p };
+  }
+
+
+  /** 图片在裁切框内的位置：cover 基准 × 缩放，中心点归一化，并夹紧不露白 */
+  function placeImage(frame, img, crop) {
+    const zoom = clamp(crop && crop.zoom || 1, 1, 6);
+    const s0 = Math.max(frame.w / img.w, frame.h / img.h);
+    const dw = img.w * s0 * zoom, dh = img.h * s0 * zoom;
+    let cx = crop && crop.cx != null ? crop.cx : 0.5, cy = crop && crop.cy != null ? crop.cy : 0.5;
+    const hx = frame.w / 2 / dw, hy = frame.h / 2 / dh;
+    cx = clamp(cx, hx, 1 - hx); cy = clamp(cy, hy, 1 - hy);
+    return { x: frame.x + frame.w / 2 - cx * dw, y: frame.y + frame.h / 2 - cy * dh, w: dw, h: dh, cx, cy, zoom,
+      dpi: img.w / (dw / 25.4) };
+  }
+
+  /* ------------------------------------------------------------------ */
+  function Builder(s, kind) {
+    const theme = THEMES[s.theme] || THEMES.xuan;
+    const font = FONTS[s.font] || FONTS.song;
+    const out = [];
+    const report = { kind, minPt: {}, violations: [], hiddenSub: 0, shortened: 0, droppedLines: [] };
+    const noteMin = (role, pt) => { report.minPt[role] = Math.min(report.minPt[role] ?? 99, f2(pt)); };
+    /**
+     * 写出一段文字并登记边界，用于测试中的溢出检查。
+     * size 为 mm 字号；anchor：start/middle/end；bounds：不得越出的矩形
+     */
+    function text(x, y, str, size, o = {}) {
+      const anchor = o.anchor || 'start';
+      const ls = o.ls || 0;
+      const w = emWidth(str, ls) * size;
+      const x0 = anchor === 'middle' ? x - w / 2 : anchor === 'end' ? x - w : x;
+      const top = y - (o.num ? 0.74 : 0.88) * size, bottom = y + (o.num ? 0.02 : 0.12) * size;
+      if (o.role) noteMin(o.role, size / PT);
+      if (o.bounds) {
+        const b = o.bounds, eps = 0.05;
+        if (x0 < b.x - eps || x0 + w > b.x + b.w + eps || top < b.y - eps || bottom > b.y + b.h + eps)
+          report.violations.push({ str, role: o.role, box: [f2(x0), f2(top), f2(w), f2(bottom - top)], bounds: [f2(b.x), f2(b.y), f2(b.w), f2(b.h)] });
+      }
+      if (o.minPt && size / PT < o.minPt - 0.01) report.violations.push({ str, role: o.role, tooSmall: f2(size / PT) });
+      out.push(`<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(size)}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}`
+        + ` font-family='${o.num ? font.num : font.cjk}'${o.weight ? ` font-weight="${o.weight}"` : ''}`
+        + `${ls ? ` letter-spacing="${f2(ls * size)}"` : ''} fill="${o.fill || theme.ink}"${o.opacity ? ` opacity="${o.opacity}"` : ''}>${esc(str)}</text>`);
+      return { x0, w, top, bottom };
+    }
+    const raw = (str) => out.push(str);
+    return { theme, font, out, report, text, raw };
+  }
+
+  /** 页面区域：配图框 + 日历区 */
+  function regions(s, W, H, bleed) {
+    const m = clamp(+s.margin || 10, 5, 40);
+    const gutter = clamp(Math.min(W, H) * 0.035, 4, 14);
+    // 顶部装订孔区域不放文字（图片可铺过去）
+    const top = Math.max(m, ((PAPERS[s.paper] || PAPERS.deskL).bindSafe || 0));
+    const content = { x: m, y: top, w: W - 2 * m, h: H - top - m };
+    const pos = s.imgPos || 'none';
+    const r = clamp(+s.imgRatio || 0.45, 0.15, 0.75);
+    if (pos === 'none') return { m, top, content, cal: content, img: null };
+    const full = !!s.imgFull;
+    let img, cal;
+    if (pos === 'top' || pos === 'bottom') {
+      const ih = full ? H * r : content.h * r;
+      if (pos === 'top') {
+        img = full ? { x: -bleed, y: -bleed, w: W + 2 * bleed, h: ih + bleed } : { x: m, y: top, w: content.w, h: ih };
+        const y = Math.max(top, (full ? ih : top + ih) + gutter); cal = { x: m, y, w: content.w, h: H - m - y };
+      } else {
+        img = full ? { x: -bleed, y: H - ih, w: W + 2 * bleed, h: ih + bleed } : { x: m, y: H - m - ih, w: content.w, h: ih };
+        cal = { x: m, y: top, w: content.w, h: img.y - gutter - top };
+      }
+    } else {
+      const iw = full ? W * r : content.w * r;
+      if (pos === 'left') {
+        img = full ? { x: -bleed, y: -bleed, w: iw + bleed, h: H + 2 * bleed } : { x: m, y: top, w: iw, h: content.h };
+        const x = (full ? iw : m + iw) + gutter; cal = { x, y: top, w: W - m - x, h: content.h };
+      } else {
+        img = full ? { x: W - iw, y: -bleed, w: iw + bleed, h: H + 2 * bleed } : { x: W - m - iw, y: top, w: iw, h: content.h };
+        cal = { x: m, y: top, w: img.x - gutter - m, h: content.h };
+      }
+    }
+    return { m, top, content, cal, img };
+  }
+
+
+  function drawImage(B, s, frame, imgRec, ctx, uid, pageKey) {
+    const th = B.theme;
+    if (!imgRec) {
+      if (ctx.preview) {
+        B.raw(`<rect x="${f2(frame.x)}" y="${f2(frame.y)}" width="${f2(frame.w)}" height="${f2(frame.h)}" fill="${th.place}"/>`);
+        const fs = clamp(Math.min(frame.w, frame.h) * 0.06, 3, 9);
+        B.raw(`<text x="${f2(frame.x + frame.w / 2)}" y="${f2(frame.y + frame.h / 2 + fs * 0.35)}" font-size="${f2(fs)}" text-anchor="middle" font-family='${B.font.cjk}' fill="${th.faint}" letter-spacing="${f2(fs * 0.2)}">配图区 · 点击上传</text>`);
+      }
+    } else {
+      const p = placeImage(frame, imgRec, imgRec.crop);
+      B.report.imageDpi = p.dpi;
+      B.raw(`<defs><clipPath id="clip-${uid}"><rect x="${f2(frame.x)}" y="${f2(frame.y)}" width="${f2(frame.w)}" height="${f2(frame.h)}"/></clipPath></defs>`);
+      B.raw(`<g clip-path="url(#clip-${uid})"><image data-img="${esc(pageKey)}" href="${esc(ctx.preview ? imgRec.previewUrl : imgRec.exportUrl)}" x="${f2(p.x)}" y="${f2(p.y)}" width="${f2(p.w)}" height="${f2(p.h)}" preserveAspectRatio="none"/></g>`);
+    }
+    if (ctx.interactive) {
+      B.raw(`<rect class="img-hit" data-imgkey="${esc(pageKey)}" data-frame="${f2(frame.x)},${f2(frame.y)},${f2(frame.w)},${f2(frame.h)}" x="${f2(frame.x)}" y="${f2(frame.y)}" width="${f2(frame.w)}" height="${f2(frame.h)}" fill="transparent"/>`);
+    }
+  }
+
+  /* ---------- 单元格文字选择 ---------- */
+  function cellEvents(info, s) {
+    return info.events.filter((e) => (e.type === 'term' || e.type === 'solstice') ? s.showTerms !== false : s.showFestivals !== false);
+  }
+  function eventColor(th, e) {
+    if (e.type === 'legal' || e.type === 'trad') return th.accent;
+    if (e.type === 'term' || e.type === 'solstice') return th.term;
+    return th.sub;
+  }
+  /** 返回 [{str, color}] 数组；空数组表示不显示 */
+  function chooseSubline(info, s, th, availEm, mode) {
+    const ev = cellEvents(info, s);
+    const top = ev[0];
+    const lunarOn = s.showLunar !== false && mode === 'month';
+    const lunarT = lunarOn ? info.lunarText : '';
+    const lunarColor = info.lunar && info.lunar.day === 1 ? th.ink : th.sub;
+    const cands = [];
+    if (top) {
+      const c = eventColor(th, top);
+      if (lunarT && top.name !== '春节' && top.name !== '除夕')
+        cands.push({ parts: [{ str: lunarT, color: lunarColor }, { str: top.name, color: c }], full: true });
+      cands.push({ parts: [{ str: top.name, color: c }], full: !lunarT });
+      if (top.short) cands.push({ parts: [{ str: top.short, color: c }], short: true });
+    } else if (lunarT) {
+      cands.push({ parts: [{ str: lunarT, color: lunarColor }], full: true });
+    }
+    for (const cand of cands) {
+      const w = cand.parts.reduce((a, p) => a + emWidth(p.str), 0) + (cand.parts.length - 1) * SEP;
+      if (w <= availEm + 1e-6) return { ...cand, em: w, extra: ev.length > 1 || (!cand.full && !!top) };
+    }
+    return { parts: [], em: 0, extra: !!top || !!lunarT };
+  }
+  function drawSubline(B, cand, cx, baseline, size, bounds, role, minPt) {
+    if (!cand.parts.length) return;
+    let x = cx - cand.em * size / 2;
+    cand.parts.forEach((p, i) => {
+      if (i > 0) {
+        B.raw(`<circle cx="${f2(x + SEP * size / 2)}" cy="${f2(baseline - 0.36 * size)}" r="${f2(size * 0.075)}" fill="${B.theme.faint}"/>`);
+        x += SEP * size;
+      }
+      const r = B.text(x, baseline, p.str, size, { fill: p.color, bounds, role, minPt });
+      x += r.w;
+    });
+  }
+
+  function numeralColor(th, info, s) {
+    if (s.showRest !== false && info.rest === 'off') return th.accent;
+    if (s.showRest !== false && info.rest === 'work') return th.ink;
+    if (info.legal && s.showFestivals !== false) return th.accent;
+    if (info.isWeekend) return th.weekend;
+    return th.ink;
+  }
+
+  /* ---------- 印刷字号体系 ----------
+   * 按成品短边分档，对应实物的常见阅读距离：
+   *   小台历 / 台历 40–60 厘米，A4 约 60 厘米，A3 约 1 米，挂历 1.5–2 米，大日历 2–3 米。
+   * 每项为 [下限, 理想上限]（pt）。排版只在区间内取值；空间不足时先删减次要信息、再收窄配图，绝不继续缩字。
+   */
+  const TIERS = [
+    { max: 130, name: '小台历', month: { date: [15, 22], sub: [7.5, 9], week: 8, meta: 8, title: 12, legend: 7, badge: 7 }, year: { date: 7, sub: 6, week: 6, mtitle: 8.5, meta: 8, legend: 7 } },
+    { max: 165, name: '台历 · A5', month: { date: [17, 26], sub: [8, 10], week: 8.5, meta: 8.5, title: 13, legend: 7.5, badge: 7.5 }, year: { date: 7.5, sub: 6, week: 6.5, mtitle: 9, meta: 8.5, legend: 7.5 } },
+    { max: 230, name: 'A4 · 方形', month: { date: [22, 34], sub: [9, 12], week: 10, meta: 10, title: 15, legend: 8.5, badge: 9 }, year: { date: 9, sub: 6.5, week: 7.5, mtitle: 11, meta: 10, legend: 8.5 } },
+    { max: 330, name: 'A3', month: { date: [30, 48], sub: [11, 15], week: 12, meta: 12, title: 20, legend: 10, badge: 11 }, year: { date: 12, sub: 8, week: 9, mtitle: 14, meta: 12, legend: 10 } },
+    { max: 500, name: '挂历', month: { date: [40, 72], sub: [14, 20], week: 16, meta: 16, title: 26, legend: 13, badge: 14 }, year: { date: 16, sub: 10.5, week: 12, mtitle: 19, meta: 16, legend: 13 } },
+    { max: 1e9, name: '大日历', month: { date: [56, 110], sub: [20, 28], week: 22, meta: 22, title: 36, legend: 18, badge: 20 }, year: { date: 22, sub: 14, week: 16, mtitle: 26, meta: 22, legend: 18 } }
+  ];
+  const tierFor = (W, H) => { const m = Math.min(W, H); return TIERS.find((t) => m <= t.max); };
+  const pt = (v) => v * PT;
+
+  function fitHeader(B, header, x, y, w, size, mn) {
+    let str = header; const ls = 0.3;
+    while (str.length > 1 && emWidth(str, ls) * size > w) str = str.slice(0, -1);
+    if (str !== header) str = str.slice(0, -1) + '…';
+    B.text(x, y + size * 0.88, str, size, { fill: B.theme.sub, ls, bounds: { x, y, w, h: size * 1.2 }, role: 'header', minPt: mn });
+  }
+
+  /* ------------------------------------------------------------------ */
+  /** 单月页 */
+  function renderMonth(s, month, ctx) {
+    const { w: W, h: H } = pageSize(s);
+    const bleed = BLEED;
+    const B = Builder(s, 'month');
+    const th = B.theme; const R = regions(s, W, H, bleed);
+    const sc = clamp(+s.textScale || 1, 0.85, 1.3);
+    const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
+    const weeks = C.monthGrid(year, month, ws);
+    const rows = weeks.length;
+    const BASIS = 6; // 12 张成套：一律按 6 行计算格高，各月标题位置与字号完全一致
+    const arr = C.arrangement(year);
+    const showRest = s.showRest !== false && arr.status === 'published';
+    // 图例占位对全年各月一致（只要该年有放假安排）
+    const hasRest = showRest && arr.off.size > 0;
+    const monthHasRest = showRest && weeks.some((w) => w.some((d) => d.inMonth && d.rest));
+    const uid = `${ctx.uid || 'p'}-${month}`;
+    const pageKey = 'm' + month;
+    const tier = tierFor(W, H); const T = tier.month;
+
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
+    if (R.img) drawImage(B, s, R.img, ctx.image && ctx.image(pageKey), ctx, uid, pageKey);
+
+    const cal = R.cal;
+    const cellW = cal.w / 7;
+    const up = clamp(sc, 1, 1.15); // 缩小滑杆只作用于大字，辅助文字不低于本档下限
+    const weekSize = Math.min(pt(T.week) * up, cellW * 0.42);
+    const weekRowH = weekSize * 2.6;
+    const legendSize = pt(T.legend);
+    const legendH = hasRest ? legendSize * 2.8 : 0;
+    const meta = pt(T.meta) * up;
+    const header = (s.headerText || '').trim();
+    const headerH = header ? meta * 2.8 : 0;
+    const stackH = (t1) => t1 * 1.42 + meta * 2.5;
+    const needCell = pt(T.date[0]) * 0.74 + pt(T.sub[0]) * 1.45 + 2.4;
+    const titleMin = pt(T.title) * 2.2;
+
+    // —— 标题块与网格高度：标题先让步，直到格子满足最低需求 ——
+    let titleNum = clamp(Math.min(cal.h * 0.17, cal.w * 0.2) * sc, titleMin, 80);
+    let L0;
+    for (let i = 0; i < 16; i++) {
+      const t1 = Math.max(pt(T.title) * up, titleNum * 0.26);
+      const blockH = Math.max(titleNum * 0.74, stackH(t1));
+      const titleH = blockH + Math.max(weekSize * 1.4, titleNum * 0.3);
+      const gridH = cal.h - headerH - titleH - weekRowH - legendH;
+      L0 = { t1, blockH, titleH, cellH: gridH / BASIS };
+      if (L0.cellH >= needCell * 1.25 || titleNum <= titleMin) break;
+      titleNum = Math.max(titleMin, titleNum * 0.9);
+    }
+    // 窄长版面：限制格子高宽比，余量作为标题上方留白，日期区与配图底边对齐
+    const cellH = Math.min(L0.cellH, Math.max(cellW * 1.15, needCell));
+    const spare = Math.max(0, (L0.cellH - cellH) * BASIS);
+
+    // —— 格内字号 ——
+    const padX = clamp(cellW * 0.06, 0.6, 3), padY = clamp(cellH * 0.08, 0.5, 3);
+    const availH = cellH - 2 * padY, availW = cellW - 2 * padX;
+    const wantSub = s.showLunar !== false || s.showFestivals !== false || s.showTerms !== false;
+    let date = Math.min(cellH * 0.5, availW / 1.15, pt(T.date[1])) * sc;
+    date = Math.min(Math.max(date, pt(T.date[0])), availW / 1.15);
+    let sub = clamp(date * 0.38, pt(T.sub[0]), pt(T.sub[1]) * up);
+    let gap = sub * 0.45;
+    let showSub = wantSub;
+    if (showSub && date * 0.74 + gap + sub > availH) {
+      let m = (availH - gap - sub) / 0.74;
+      if (m < pt(T.date[0])) { sub = pt(T.sub[0]); gap = sub * 0.45; m = (availH - gap - sub) / 0.74; }
+      if (m >= pt(T.date[0]) - 1e-6) date = Math.min(date, m);
+      else { showSub = false; B.report.subDropped = true; B.report.droppedLines.push('农历与节日行（格子过矮）'); }
+    }
+    if (!showSub) date = Math.min(date, availH / 0.76);
+    const badgeSize = pt(T.badge);
+    const topSlack = padY + (availH - (date * 0.74 + (showSub ? gap + sub : 0))) / 2;
+    let badgeMode = 'none';
+    let blockOffset = null; // 全格统一的数字顶部位置（null = 垂直居中）
+    const needTop = padY * 0.5 + badgeSize + 0.35;
+    const blockH0 = date * 0.74 + (showSub ? gap + sub : 0);
+    if (showRest) {
+      if (topSlack >= needTop) badgeMode = 'corner';           // 角标位于数字上方，互不干扰
+      else if (cellH - padY * 0.6 - needTop >= blockH0) { badgeMode = 'corner'; blockOffset = needTop; } // 整组文字略下移，为角标让位
+      else {
+        const dCorner = (cellW / 2 - padX * 0.5 - badgeSize - 0.5) / 0.62;
+        if (dCorner >= date) badgeMode = 'corner';
+        else if (dCorner >= Math.max(pt(T.date[0]), date * 0.82)) { date = dCorner; badgeMode = 'corner'; } // 数字略收，保留「休 / 班」字样
+        else badgeMode = 'tint';
+      }
+    }
+    const blockH = date * 0.74 + (showSub ? gap + sub : 0);
+    const subAvailEm = availW / sub;
+
+    // —— 页眉 ——
+    let y = cal.y;
+    if (header) { fitHeader(B, header, cal.x, y, cal.w, meta, T.meta); y += headerH; }
+    y += spare;
+
+    // —— 标题：大号月份数字 + 右侧三行（月名 / 公历年 / 农历月份），底边对齐 ——
+    const blockTop = y, blockBottom = y + L0.blockH;
+    const nr = B.text(cal.x - titleNum * 0.04, blockBottom, String(month), titleNum, { num: true, bounds: { x: cal.x - titleNum * 0.06, y: blockTop - 0.1, w: cal.w, h: L0.blockH + titleNum * 0.05 }, role: 'title' });
+    const tx = nr.x0 + nr.w + titleNum * 0.24;
+    const tAvail = cal.x + cal.w - tx;
+    const tb = { x: tx, y: blockTop - 0.2, w: tAvail, h: L0.blockH + 0.4 };
+    let t1 = L0.t1;
+    const monthCn = C.GREG_MONTH_CN[month];
+    while (emWidth(monthCn, 0.15) * t1 > tAvail && t1 > meta) t1 *= 0.94;
+    const sTop = blockBottom - stackH(t1);
+    if (emWidth(monthCn, 0.15) * t1 <= tAvail) {
+      B.text(tx, sTop + t1 * 0.88, monthCn, t1, { ls: 0.15, weight: s.font === 'hei' ? 500 : 600, bounds: tb, role: 'title' });
+      const l2 = C.yearCn(year) + '年';
+      let l3 = C.lunarSpan(year, month);
+      if (emWidth(l3) * meta > tAvail) l3 = l3.replace(/[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]年/g, '');
+      const b2 = sTop + t1 * 1.42 + meta * 0.88, b3 = b2 + meta * 1.5;
+      if (emWidth(l2, 0.08) * meta <= tAvail) B.text(tx, b2, l2, meta, { ls: 0.08, fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+      if (emWidth(l3) * meta <= tAvail) B.text(tx, b3, l3, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+      else B.report.droppedLines.push('标题旁农历月份（宽度不足）');
+    }
+    y += L0.titleH;
+
+    // —— 星期行 ——
+    C.weekHeader(ws).forEach((d, i) => {
+      B.text(cal.x + cellW * (i + 0.5), y + weekRowH * 0.5 + weekSize * 0.36, d.name, weekSize, { anchor: 'middle', fill: d.weekend ? th.weekend : th.sub, bounds: { x: cal.x + cellW * i, y, w: cellW, h: weekRowH }, role: 'week', minPt: T.week * 0.999 });
+    });
+    y += weekRowH;
+    B.raw(`<line x1="${f2(cal.x)}" y1="${f2(y)}" x2="${f2(cal.x + cal.w)}" y2="${f2(y)}" stroke="${th.ink}" stroke-width="${f2(clamp(cellW * 0.012, 0.2, 0.6))}"/>`);
+    const gridTop = y;
+    const hair = f2(clamp(cellW * 0.006, 0.1, 0.3));
+
+    // —— 日期格 ——
+    const hits = [];
+    weeks.forEach((wk, r) => {
+      const ry = gridTop + r * cellH;
+      if (s.grid !== 'none' && r > 0) B.raw(`<line x1="${f2(cal.x)}" y1="${f2(ry)}" x2="${f2(cal.x + cal.w)}" y2="${f2(ry)}" stroke="${th.rule}" stroke-width="${hair}"/>`);
+      wk.forEach((info, c) => {
+        const cx0 = cal.x + c * cellW;
+        const cell = { x: cx0, y: ry, w: cellW, h: cellH };
+        if (s.grid === 'box' && c > 0) B.raw(`<line x1="${f2(cx0)}" y1="${f2(ry)}" x2="${f2(cx0)}" y2="${f2(ry + cellH)}" stroke="${th.rule}" stroke-width="${hair}"/>`);
+        const top = blockOffset !== null ? ry + blockOffset : ry + padY + (availH - blockH) / 2;
+        const base = top + date * 0.74;
+        if (!info.inMonth) {
+          if (s.showAdjacent) B.text(cx0 + cellW / 2, base, String(info.d), date, { num: true, anchor: 'middle', fill: th.faint, opacity: 0.7, bounds: cell, role: 'date' });
+          return;
+        }
+        if (showRest && info.rest === 'off' && (badgeMode === 'tint' || s.restTint !== false)) {
+          const ins = Math.min(cellW, cellH) * 0.06;
+          B.raw(`<rect x="${f2(cx0 + ins)}" y="${f2(ry + ins)}" width="${f2(cellW - 2 * ins)}" height="${f2(cellH - 2 * ins)}" rx="${f2(ins * 1.2)}" fill="${th.tint}" opacity="0.75"/>`);
+        }
+        if (showRest && info.rest === 'work' && badgeMode === 'tint') {
+          const ins = Math.min(cellW, cellH) * 0.08;
+          B.raw(`<rect x="${f2(cx0 + ins)}" y="${f2(ry + ins)}" width="${f2(cellW - 2 * ins)}" height="${f2(cellH - 2 * ins)}" rx="${f2(ins)}" fill="none" stroke="${th.faint}" stroke-width="0.2"/>`);
+        }
+        B.text(cx0 + cellW / 2, base, String(info.d), date, { num: true, anchor: 'middle', fill: numeralColor(th, info, s), bounds: cell, role: 'date', minPt: T.date[0] });
+        if (showSub) {
+          const cand = chooseSubline(info, s, th, subAvailEm, 'month');
+          if (!cand.parts.length && (info.events.length || info.lunarText)) B.report.hiddenSub++;
+          if (cand.short || (cand.parts.length && !cand.full)) B.report.shortened++;
+          drawSubline(B, cand, cx0 + cellW / 2, base + gap + sub * 0.88, sub, { x: cx0 + padX * 0.5, y: ry, w: cellW - padX, h: cellH }, 'sub', T.sub[0]);
+        }
+        if (showRest && info.rest && badgeMode === 'corner') {
+          const bx = cx0 + cellW - padX * 0.5 - badgeSize, by = ry + padY * 0.5;
+          B.text(bx, by + badgeSize * 0.88, info.rest === 'off' ? '休' : '班', badgeSize, { fill: info.rest === 'off' ? th.accent : th.sub, bounds: cell, role: 'badge', minPt: T.badge });
+        }
+        hits.push(`<rect class="day-hit" data-ymd="${info.ymd}" x="${f2(cx0)}" y="${f2(ry)}" width="${f2(cellW)}" height="${f2(cellH)}" fill="transparent"/>`);
+      });
+    });
+    const gridBottom = gridTop + rows * cellH;
+    if (s.grid !== 'none') B.raw(`<line x1="${f2(cal.x)}" y1="${f2(gridBottom)}" x2="${f2(cal.x + cal.w)}" y2="${f2(gridBottom)}" stroke="${th.rule}" stroke-width="${hair}"/>`);
+
+    // —— 图例 ——
+    if (monthHasRest) {
+      const legendTop = gridTop + BASIS * cellH;
+      const ly = legendTop + legendH * 0.66 + legendSize * 0.3;
+      const lb = { x: cal.x, y: legendTop, w: cal.w, h: legendH + 0.5 };
+      let x = cal.x + cal.w;
+      if (badgeMode === 'tint') {
+        // 与格内底色 / 描边标记一致的图例
+        const sw = legendSize * 1.1;
+        for (const [k, label] of [['work', '调休上班'], ['off', '放假']]) {
+          x -= emWidth(label) * legendSize; B.text(x, ly, label, legendSize, { fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend });
+          x -= sw + legendSize * 0.45;
+          B.raw(k === 'off' ? `<rect x="${f2(x)}" y="${f2(ly - sw * 0.82)}" width="${f2(sw)}" height="${f2(sw)}" rx="${f2(sw * 0.18)}" fill="${th.tint}"/>`
+            : `<rect x="${f2(x)}" y="${f2(ly - sw * 0.82)}" width="${f2(sw)}" height="${f2(sw)}" rx="${f2(sw * 0.18)}" fill="none" stroke="${th.faint}" stroke-width="0.2"/>`);
+          x -= legendSize * 1.8;
+        }
+      } else {
+        const items = [['休', th.accent, '放假'], ['班', th.sub, '调休上班']];
+        const parts = [];
+        for (let i = items.length - 1; i >= 0; i--) {
+          const [k, col, label] = items[i];
+          x -= emWidth(label) * legendSize; parts.unshift([x, label, th.sub]);
+          x -= legendSize * 1.3; parts.unshift([x, k, col]);
+          x -= legendSize * 1.8;
+        }
+        if (x >= cal.x) parts.forEach(([px, str, col]) => B.text(px, ly, str, legendSize, { fill: col, bounds: lb, role: 'legend', minPt: T.legend }));
+      }
+    }
+
+    if (ctx.interactive) B.raw(hits.join(''));
+    B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(weekSize / PT), metaPt: f2(meta / PT), titlePt: f2(titleNum / PT), cellW: f2(cellW), cellH: f2(cellH), rows, badgeMode, minDate: T.date[0] };
+    return finish(B, s, W, H, bleed, R, ctx);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /** 全年一页：高密度精简规则——不显示普通农历，只保留节日 / 节气，并统一 6 行 */
+  function renderYear(s, ctx) {
+    const { w: W, h: H } = pageSize(s);
+    const bleed = BLEED;
+    const B = Builder(s, 'year');
+    const th = B.theme; const R = regions(s, W, H, bleed);
+    const sc = clamp(+s.textScale || 1, 0.85, 1.3);
+    const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
+    const arr = C.arrangement(year);
+    const showRest = s.showRest !== false && arr.status === 'published';
+    const tier = tierFor(W, H); const T = tier.year;
+    const uid = `${ctx.uid || 'p'}-y`;
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
+    if (R.img) drawImage(B, s, R.img, ctx.image && ctx.image('year'), ctx, uid, 'year');
+    const cal = R.cal;
+
+    const header = (s.headerText || '').trim();
+    const meta = pt(T.meta);
+    const headerH = header ? meta * 2.8 : 0;
+    const legendSize = pt(T.legend);
+    const legendH = legendSize * 2.8;
+    const mTitle = pt(T.mtitle);
+    const wSize0 = pt(T.week);
+    const titleMin = pt(T.mtitle) * 2.6;
+    let titleNum = clamp(Math.min(cal.h * 0.1, cal.w * 0.11) * sc, titleMin, 70);
+    let t1, stackH, blockH, gridBox, best;
+    // —— 版面：标题先让步，再选 列 × 行（以可达到的数字字号最大为准，且须满足下限） ——
+    for (let it = 0; it < 12; it++) {
+      t1 = Math.max(pt(T.mtitle) * 1.25, titleNum * 0.28);
+      stackH = t1 * 1.42 + meta;
+      blockH = Math.max(titleNum * 0.74, stackH);
+      const gy0top = cal.y + headerH + blockH + Math.max(meta * 2, titleNum * 0.32);
+      gridBox = { x: cal.x, y: gy0top, w: cal.w, h: cal.y + cal.h - gy0top - legendH };
+      best = null;
+      for (const [cols, rws] of [[2, 6], [3, 4], [4, 3], [6, 2]]) {
+        const gx = gridBox.w * 0.045, gy0 = mTitle * 0.9;
+        const mw = (gridBox.w - gx * (cols - 1)) / cols, mh = (gridBox.h - gy0 * (rws - 1)) / rws;
+        const titleH = mTitle * 1.75, weekH = wSize0 * 1.9;
+        const cw = mw / 7, ch = (mh - titleH - weekH) / 6;
+        const score = Math.min(cw / 1.22, ch / 0.95);
+        const ok = cw * 0.8 >= wSize0 - 1e-6 && Math.min(cw / 1.22, ch / 0.82) >= pt(T.date) - 1e-6;
+        const cand = { cols, rws, gx, gy: gy0, mw, mh, cw, ch, titleH, weekH, score, ok };
+        if (!best || (cand.ok && !best.ok) || (cand.ok === best.ok && score > best.score)) best = cand;
+      }
+      if (best.ok || titleNum <= titleMin) break;
+      titleNum = Math.max(titleMin, titleNum * 0.88);
+    }
+    if (!best.ok) B.report.tooSmall = true;
+
+    // —— 标题 ——
+    let y = cal.y;
+    if (header) { fitHeader(B, header, cal.x, y, cal.w, meta, T.meta); y += headerH; }
+    const bb = y + blockH;
+    const nr = B.text(cal.x - titleNum * 0.03, bb, String(year), titleNum, { num: true, bounds: { x: cal.x - titleNum * 0.05, y: y - 0.1, w: cal.w, h: blockH + titleNum * 0.05 }, role: 'title' });
+    const tx = nr.x0 + nr.w + titleNum * 0.28; const tAvail = cal.x + cal.w - tx;
+    const tb = { x: tx, y: y - 0.2, w: tAvail, h: blockH + 0.4 };
+    const l1 = C.yearCn(year) + '年', l2 = `农历${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
+    const sTop = bb - stackH;
+    if (emWidth(l1, 0.12) * t1 <= tAvail) B.text(tx, sTop + t1 * 0.88, l1, t1, { ls: 0.12, weight: 600, bounds: tb, role: 'title' });
+    if (emWidth(l2) * meta <= tAvail) B.text(tx, sTop + t1 * 1.42 + meta * 0.88, l2, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+
+    const { cols, rws, gx, mw, cw, titleH, weekH } = best;
+    let { gy, mh, ch } = best;
+    if (ch > cw * 0.9) {
+      const ch2 = cw * 0.9; const mh2 = titleH + weekH + 6 * ch2;
+      gy += (mh - mh2) * rws / Math.max(1, rws - 1);
+      mh = mh2; ch = ch2;
+    }
+    let date = Math.min(ch * 0.62, cw * 0.46) * sc;
+    date = Math.min(Math.max(date, pt(T.date)), cw / 1.22, ch / 0.82);
+    const wSize = Math.min(wSize0, cw * 0.8);
+    const sub = Math.max(pt(T.sub), date * 0.5);
+    const subGap = sub * 0.3;
+    const showSub = (s.showFestivals !== false || s.showTerms !== false) && ch - 0.5 >= date * 0.74 + subGap + sub && (cw - 0.4) / sub >= 2;
+    const blockC = date * 0.74 + (showSub ? subGap + sub : 0);
+    for (let i = 0; i < 12; i++) {
+      const month = i + 1;
+      const mx = gridBox.x + (i % cols) * (mw + gx), my = gridBox.y + Math.floor(i / cols) * (mh + gy);
+      const mb = { x: mx, y: my, w: mw, h: mh };
+      B.text(mx + (cw - wSize) / 2, my + titleH * 0.66, C.GREG_MONTH_CN[month], mTitle, { ls: 0.12, weight: 600, bounds: mb, role: 'mtitle', minPt: T.mtitle * 0.999 });
+      const wy = my + titleH;
+      C.weekHeader(ws).forEach((d, c) => B.text(mx + cw * (c + 0.5), wy + weekH * 0.5 + wSize * 0.36, d.name, wSize, { anchor: 'middle', fill: d.weekend ? th.weekend : th.sub, bounds: { x: mx + cw * c, y: wy, w: cw, h: weekH }, role: 'week', minPt: T.week * 0.999 }));
+      B.raw(`<line x1="${f2(mx + cw * 0.12)}" y1="${f2(wy + weekH)}" x2="${f2(mx + mw - cw * 0.12)}" y2="${f2(wy + weekH)}" stroke="${th.rule}" stroke-width="0.18"/>`);
+      C.monthGrid(year, month, ws, 6).forEach((wk, r) => wk.forEach((info, c) => {
+        if (!info.inMonth) return;
+        const x0 = mx + c * cw, y0 = wy + weekH + r * ch;
+        const cell = { x: x0, y: y0, w: cw, h: ch };
+        if (showRest && info.rest) {
+          const ins = Math.min(cw, ch) * 0.07;
+          if (info.rest === 'off') B.raw(`<rect x="${f2(x0 + ins)}" y="${f2(y0 + ins)}" width="${f2(cw - 2 * ins)}" height="${f2(ch - 2 * ins)}" rx="${f2(ins * 1.5)}" fill="${th.tint}"/>`);
+          else B.raw(`<rect x="${f2(x0 + ins)}" y="${f2(y0 + ins)}" width="${f2(cw - 2 * ins)}" height="${f2(ch - 2 * ins)}" rx="${f2(ins * 1.5)}" fill="none" stroke="${th.sub}" stroke-width="0.18"/>`);
+        }
+        const base = y0 + (ch - blockC) / 2 + date * 0.74;
+        B.text(x0 + cw / 2, base, String(info.d), date, { num: true, anchor: 'middle', fill: numeralColor(th, info, s), bounds: cell, role: 'date', minPt: T.date });
+        if (showSub) {
+          const cand = chooseSubline(info, s, th, (cw - 0.4) / sub, 'year');
+          drawSubline(B, cand, x0 + cw / 2, base + subGap + sub * 0.88, sub, { x: x0 + 0.1, y: y0, w: cw - 0.2, h: ch }, 'sub', T.sub);
+        }
+        if (ctx.interactive) B.raw(`<rect class="day-hit" data-ymd="${info.ymd}" x="${f2(x0)}" y="${f2(y0)}" width="${f2(cw)}" height="${f2(ch)}" fill="transparent"/>`);
+      }));
+    }
+    // —— 图例 ——
+    const lyb = cal.y + cal.h - legendH * 0.3;
+    const lb = { x: cal.x, y: cal.y + cal.h - legendH, w: cal.w, h: legendH };
+    const sw = legendSize * 1.1;
+    let x = cal.x + cal.w;
+    const legendText = showRest ? '' : (arr.status === 'pending' ? '红色为法定节日，放假调休以国务院通知为准' : '');
+    if (legendText) {
+      if (emWidth(legendText) * legendSize <= cal.w) B.text(cal.x + cal.w, lyb, legendText, legendSize, { anchor: 'end', fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend });
+    } else if (showRest) {
+      for (const [k, label] of [['work', '调休上班'], ['off', '放假']]) {
+        x -= emWidth(label) * legendSize; B.text(x, lyb, label, legendSize, { fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend });
+        x -= sw + legendSize * 0.45;
+        B.raw(k === 'off' ? `<rect x="${f2(x)}" y="${f2(lyb - sw * 0.82)}" width="${f2(sw)}" height="${f2(sw)}" rx="${f2(sw * 0.18)}" fill="${th.tint}"/>`
+          : `<rect x="${f2(x)}" y="${f2(lyb - sw * 0.82)}" width="${f2(sw)}" height="${f2(sw)}" rx="${f2(sw * 0.18)}" fill="none" stroke="${th.sub}" stroke-width="0.18"/>`);
+        x -= legendSize * 1.8;
+      }
+    }
+    B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(wSize / PT), metaPt: f2(meta / PT), cols, cellW: f2(cw), cellH: f2(ch), minDate: T.date };
+    return finish(B, s, W, H, bleed, R, ctx);
+  }
+
+  /**
+   * 所有输出统一按「含 3 毫米出血」的几何排版；
+   * ctx.trimView = true 时只显示成品裁切范围（预览、家用打印、图片），印刷文件则包含出血。
+   * 这样预览、打印、印刷文件的图片裁切与文字位置完全一致。
+   */
+  function finish(B, s, W, H, bleed, R, ctx) {
+    if (ctx.preview && s.guides !== false) {
+      const P = PAPERS[s.paper] || PAPERS.deskL;
+      // 安全区（蓝色虚线）：文字不出此线
+      B.raw(`<rect x="${R.m}" y="${f2(R.top)}" width="${f2(W - 2 * R.m)}" height="${f2(H - R.top - R.m)}" fill="none" stroke="#3B82F6" stroke-width="0.18" stroke-dasharray="0.9 0.9" opacity="0.5" pointer-events="none"/>`);
+      // 装订孔示意（双线圈，3:1 孔距 8.47 毫米）
+      const pitch = 8.47, hw = 3, hh = 3.6, hy = P.kind === 'wall' ? 5.5 : 5;
+      const n = Math.floor((W - 16) / pitch); const x0 = (W - (n - 1) * pitch) / 2;
+      let holes = '';
+      for (let i = 0; i < n; i++) holes += `<rect x="${f2(x0 + i * pitch - hw / 2)}" y="${f2(hy - hh / 2)}" width="${hw}" height="${hh}" rx="0.6"/>`;
+      B.raw(`<g fill="#1f1f1f" opacity="0.16" pointer-events="none">${holes}</g>`);
+    }
+    const tv = !!ctx.trimView;
+    const vx = tv ? 0 : -bleed, vw = tv ? W : W + 2 * bleed, vh = tv ? H : H + 2 * bleed;
+    const size = ctx.px ? `width="${Math.round(vw / 25.4 * ctx.px)}" height="${Math.round(vh / 25.4 * ctx.px)}"` : ctx.preview ? '' : `width="${f2(vw)}mm" height="${f2(vh)}mm"`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" ${size} viewBox="${vx} ${vx} ${f2(vw)} ${f2(vh)}" data-w="${f2(vw)}" data-h="${f2(vh)}" text-rendering="geometricPrecision" overflow="hidden">`
+      + (ctx.title ? `<title>${esc(ctx.title)}</title>` : '') + B.out.join('') + '</svg>';
+    return { svg, report: B.report, size: { w: W, h: H, bleed, tw: vw, th: vh, fullW: W + 2 * bleed, fullH: H + 2 * bleed }, regions: R };
+  }
+  /* ------------------------------------------------------------------ */
+  /** 封面：大幅配图 + 年份。图片区至少占 62%，文字底边与图片对齐 */
+  function renderCover(s, ctx) {
+    const { w: W, h: H } = pageSize(s);
+    const bleed = BLEED;
+    const B = Builder(s, 'cover');
+    const th = B.theme;
+    const s2 = s.imgPos && s.imgPos !== 'none' ? { ...s, imgRatio: Math.max(+s.imgRatio || 0.45, 0.62) } : s;
+    const R = regions(s2, W, H, bleed);
+    const T = tierFor(W, H).month;
+    const year = s.year;
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
+    if (R.img) drawImage(B, s2, R.img, ctx.image && ctx.image('cover'), ctx, `${ctx.uid || 'p'}-c`, 'cover');
+    const cal = R.cal;
+    const header = (s.headerText || '').trim();
+    const meta = pt(T.meta) * 1.1;
+    const yStr = String(year);
+    let big = Math.min(cal.h * (R.img ? 0.5 : 0.32), cal.w * 0.96 / emWidth(yStr), 110);
+    const line1 = `${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
+    const line2 = C.yearCn(year) + '年';
+    let t1, stack;
+    for (let i = 0; i < 20; i++) {
+      t1 = Math.max(pt(T.title), big * 0.2);
+      while (emWidth(line1, 0.15) * t1 > cal.w && t1 > meta) t1 *= 0.94;
+      stack = big * 0.74 + big * 0.24 + t1 + meta * 1.7 + (header ? meta * 2.6 : 0);
+      if (stack <= cal.h || big < pt(T.title) * 2) break;
+      big *= 0.92;
+    }
+    const top = R.img ? cal.y + cal.h - stack : cal.y + (cal.h - stack) / 2;
+    const bx = { ...cal, x: cal.x - big * 0.06, y: cal.y - 0.2, w: cal.w + big * 0.06, h: cal.h + 0.4 };
+    let y = top + big * 0.74;
+    B.text(cal.x - big * 0.04, y, yStr, big, { num: true, bounds: bx, role: 'title' });
+    y += big * 0.24 + t1 * 0.88;
+    if (emWidth(line1, 0.15) * t1 <= cal.w) B.text(cal.x, y, line1, t1, { ls: 0.15, weight: s.font === 'hei' ? 500 : 600, bounds: bx, role: 'title' });
+    y += t1 * 0.12 + meta * 1.7 - meta * 0.12;
+    B.text(cal.x, y, line2, meta, { ls: 0.3, fill: th.sub, bounds: bx, role: 'meta', minPt: T.meta });
+    if (header) fitHeader(B, header, cal.x, y + meta * 1.5, cal.w, meta, T.meta);
+    B.report.sizes = { tier: tierFor(W, H).name, datePt: f2(big / PT), subPt: 0, weekPt: 0, metaPt: f2(meta / PT), minDate: 0 };
+    return finish(B, s, W, H, bleed, R, ctx);
+  }
+
+  /**
+   * 渲染一页。配图挤占空间导致文字达不到本档下限时，自动收窄配图比例；
+   * 收窄到 15% 仍不够则暂时隐藏配图——文字可读性优先于图片面积。
+   */
+  function renderPage(s, page, ctx = {}) {
+    const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : renderMonth(st, page.month, ctx);
+    const bad = (r) => r.report.sizes.datePt < r.report.sizes.minDate - 0.01 || r.report.subDropped || r.report.tooSmall;
+    let r = run(s);
+    if (!bad(r) || !s.imgPos || s.imgPos === 'none') return r;
+    let ratio = clamp(+s.imgRatio || 0.45, 0.15, 0.75);
+    while (ratio > 0.15 && bad(r)) {
+      ratio = Math.max(0.15, ratio - 0.025);
+      r = run({ ...s, imgRatio: ratio });
+    }
+    r.report.ratioCapped = Math.round(ratio * 1000) / 10;
+    if (bad(r)) { r = run({ ...s, imgPos: 'none' }); r.report.imageHidden = true; }
+    return r;
+  }
+
+  /** 整套台历：封面 + 12 个月；年历海报：全年一页 */
+  function pagesFor(s) {
+    if (s.mode === 'yearOne') return [{ kind: 'year', key: 'year', label: '全年' }];
+    return [{ kind: 'cover', key: 'cover', label: '封面' }].concat(Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1, key: 'm' + (i + 1), label: (i + 1) + '月' })));
+  }
+
+
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth };
+})(typeof window !== 'undefined' ? window : globalThis);

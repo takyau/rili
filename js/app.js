@@ -422,17 +422,56 @@
   const loggedIn = () => { const A = ACC(); return A ? A.on() : /(?:^|;\s*)ubai_in=1(?:;|$)/.test(document.cookie); };
   const SRC = 'rili';
   let pendingPress = false;
+  /**
+   * 页头账号：点头像不离开日历，弹出小菜单——我的台历（本机）、账号资料（在本页盖一层账号页）、
+   * UBAI 账号中心、退出登录（退出后回到日历首页）。
+   */
   function renderAcct() {
     const el = $('acct'); if (!el) return;
+    closeMenu();
     if (!loggedIn()) { el.innerHTML = '<button class="btn ghost" type="button" id="loginBtn">登录 / 注册</button>'; $('loginBtn').onclick = () => openAuth('login'); return; }
-    el.innerHTML = '<a class="who" href="/account/" title="我的前线部署账号"><span class="av">我</span><span class="nm">我的账号</span></a>';
+    el.innerHTML = '<button class="who" type="button" id="whoBtn" aria-haspopup="menu" aria-expanded="false"><span class="av">我</span><span class="nm">我的账号</span><span class="caret" aria-hidden="true">▾</span></button>';
+    $('whoBtn').onclick = (e) => { e.stopPropagation(); $('acctMenu') ? closeMenu() : openMenu(); };
     const A = ACC();
     if (A) A.me().then((u) => {
       if (!u) { if (!loggedIn()) renderAcct(); return; }
+      ME = u;
       const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
-      el.querySelector('.av').textContent = nm.charAt(0).toUpperCase(); el.querySelector('.nm').textContent = nm;
+      const b = $('whoBtn'); if (!b) return;
+      b.querySelector('.av').textContent = nm.charAt(0).toUpperCase(); b.querySelector('.nm').textContent = nm;
     });
   }
+  let ME = null;
+  function openMenu() {
+    const P = L.PAPERS[state.paper]; const n = Object.keys(images).filter((k) => k !== 'all').length;
+    const nm = ME ? (ME.name || (ME.email || '').split('@')[0]) : '';
+    const m = document.createElement('div'); m.className = 'acct-menu'; m.id = 'acctMenu'; m.setAttribute('role', 'menu');
+    m.innerHTML = `<div class="mh"><b>${nm || '我的账号'}</b><span>${ME && ME.email ? ME.email : 'UBAI 前线部署账号'}</span></div>
+      <div class="mi-info"><b>我的台历</b><span>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'} · ${P.name}${n ? ` · ${n} 张照片` : ''}</span><small>保存在这台设备的浏览器里，照片不上传</small></div>
+      <button type="button" role="menuitem" data-a="tpl">作品与模板</button>
+      <button type="button" role="menuitem" data-a="me">账号资料与安全</button>
+      <a role="menuitem" href="/account/?src=rili&amp;next=%2Frili%2F">UBAI 账号中心<small>构建部、飞脚制作部的项目</small></a>
+      <button type="button" role="menuitem" data-a="out" class="out">退出登录</button>`;
+    $('acct').appendChild(m); $('whoBtn').setAttribute('aria-expanded', 'true');
+    m.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-a]'); if (!t) return;
+      closeMenu();
+      if (t.dataset.a === 'tpl') $('openGallery').click();
+      if (t.dataset.a === 'me') { const A = ACC(); if (A && A.openSheet) A.openSheet('me', SRC); else location.href = '/account/?src=rili&next=%2Frili%2F'; }
+      if (t.dataset.a === 'out') logout();
+    });
+  }
+  function closeMenu() { const m = $('acctMenu'); if (m) m.remove(); const b = $('whoBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
+  document.addEventListener('click', (e) => { if (!e.target.closest('#acctMenu')) closeMenu(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+  /** 退出：留在日历，回到作品展示首页（台历本身仍保存在本机，下次登录接着做） */
+  async function logout() {
+    const A = ACC();
+    try { if (A) { if (A.forget) A.forget(); await A.api('logout', {}); A.reset(null); } else await fetch('/account/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ignore */ }
+    ME = null; closeModal(); showGuest(); window.scrollTo(0, 0);
+    toast('已退出登录。你的台历仍保存在这台设备上，登录后可以接着做');
+  }
+
   /** 在本页盖一层账号页（和 theubai.cn 其他页面一致）；账号脚本没加载到时直接跳转账号页，登好再回来 */
   function openAuth(what) {
     const A = ACC();
@@ -440,7 +479,9 @@
     else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingPress ? '?export=press' : ''))}#${what}`; // 选的模板记在本机，回来自动套用
   }
   window.addEventListener('message', (e) => {
-    if (e.origin !== location.origin || !e.data || e.data.ubai !== 'auth') return;
+    if (e.origin !== location.origin || !e.data) return;
+    if (e.data.ubai === 'close') { setTimeout(() => { if (!loggedIn() && !document.body.classList.contains('guest')) { ME = null; showGuest(); window.scrollTo(0, 0); } else renderAcct(); }, 380); return; }
+    if (e.data.ubai !== 'auth') return;
     setTimeout(() => {
       renderAcct();
       if (!loggedIn()) return;
@@ -767,9 +808,10 @@
     renderAcct();
     if (loggedIn()) afterLogin();
     const q = new URLSearchParams(location.search);
-    if (q.get('verified') === '1') toast('邮箱已确认，可以导出印刷文件了');
+    if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
+    if (q.get('out') === '1') toast('已退出登录。你的台历仍保存在这台设备上，登录后可以接着做');
     if (q.get('export') === 'press') { if (loggedIn()) pressDialog(); else { pendingPress = true; gateDialog(); } }
-    if (q.has('verified') || q.has('export')) history.replaceState(null, '', location.pathname);
+    if (q.has('verified') || q.has('export') || q.has('out')) history.replaceState(null, '', location.pathname);
   }
   // 自动化验收用
   window.__rlgf = { get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };

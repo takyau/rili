@@ -352,3 +352,22 @@ body.guest .showcase, body.show-gallery .showcase { display: block !important; }
   .hero { padding: 36px 16px 44px; margin: 0 -16px; min-height: 0; }
   .credits.wide { margin: 40px -16px -32px; }
 }
+
+/* —— 页头账号菜单 —— */
+.acct { position: relative; }
+.acct .who { border: 1px solid #3a3c34; background: transparent; cursor: pointer; font: inherit; border-radius: 999px; padding: 4px 12px 4px 4px; }
+.acct .caret { font-size: 10px; color: var(--on-dark-sub); }
+.acct-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 60; width: 280px; background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.25); padding: 6px; animation: menuIn .16s ease-out; }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px); } }
+.acct-menu .mh { padding: 10px 12px 8px; display: flex; flex-direction: column; }
+.acct-menu .mh b { font-size: 14px; }
+.acct-menu .mh span { color: var(--sub); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.acct-menu .mi-info { margin: 2px 4px 6px; padding: 10px 12px; border-radius: 8px; background: var(--paper); display: flex; flex-direction: column; gap: 2px; }
+.acct-menu .mi-info b { font-size: 12.5px; color: var(--accent); letter-spacing: .06em; }
+.acct-menu .mi-info span { font-size: 13px; }
+.acct-menu .mi-info small { color: var(--faint); font-size: 11.5px; }
+.acct-menu button, .acct-menu a { display: flex; flex-direction: column; align-items: flex-start; width: 100%; text-align: left; padding: 9px 12px; border: 0; background: none; border-radius: 8px; color: var(--ink); text-decoration: none; cursor: pointer; font: inherit; font-size: 13.5px; }
+.acct-menu button:hover, .acct-menu a:hover { background: var(--paper); }
+.acct-menu a small { color: var(--faint); font-size: 11.5px; }
+.acct-menu .out { color: var(--accent); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
+@media (max-width: 900px) { .acct-menu { right: 0; width: min(300px, 92vw); } }

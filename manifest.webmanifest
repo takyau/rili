@@ -1,0 +1,16 @@
+{
+  "name": "日历工房 · 做一本自己的台历",
+  "short_name": "日历工房",
+  "description": "在线制作台历、挂历，一键导出印刷厂直接能用的印刷文件。UBAI 构建部 × UBAI 飞脚制作部。",
+  "start_url": "/rili/",
+  "scope": "/rili/",
+  "display": "standalone",
+  "lang": "zh-CN",
+  "background_color": "#f6f5f1",
+  "theme_color": "#5e1222",
+  "icons": [
+    { "src": "img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

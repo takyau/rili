@@ -61,9 +61,15 @@
   let state;
   try { state = sanitize(JSON.parse(localStorage.getItem(STORE_KEY) || 'null')); } catch (e) { state = sanitize(null); }
   let saveTimer = 0;
-  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 存储满 */ } }, 200); };
+  const sig = () => { const o = { ...state }; delete o.page; delete o.guides; return JSON.stringify(o); };
+  let lastSig = null;
+  const save = () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 存储满 */ } }, 200);
+    const g = sig(); if (lastSig !== null && g !== lastSig) onLocalChange(); lastSig = g;
+  };
 
-  /* ================= 照片（IndexedDB，只存在本机） ================= */
+  /* ================= 照片（IndexedDB：本机缓存；登录后与账号同步，见「云端保存」） ================= */
   const images = {}; // 'all' | 'cover' | 'year' | 'm1'..'m12'
   const DB = (() => {
     let p = null;
@@ -75,8 +81,9 @@
     }));
     const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('images', mode); const out = fn(t.objectStore('images')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
     return {
-      put: (r) => tx('readwrite', (st) => st.put({ key: r.key, blob: r.blob, w: r.w, h: r.h, name: r.name, crop: r.crop })).catch(() => {}),
-      del: (key) => tx('readwrite', (st) => st.delete(key)).catch(() => {}),
+      put: (r, quiet) => { if (!quiet) onLocalChange(); return tx('readwrite', (st) => st.put({ key: r.key, blob: r.blob, w: r.w, h: r.h, name: r.name, crop: r.crop, origin: r.origin || null })).catch(() => {}); },
+      del: (key) => { onLocalChange(); return tx('readwrite', (st) => st.delete(key)).catch(() => {}); },
+      clear: () => tx('readwrite', (st) => st.clear()).catch(() => {}),
       all: () => tx('readonly', (st) => st.getAll()).catch(() => [])
     };
   })();
@@ -179,7 +186,7 @@
     });
     $('useForAll').addEventListener('click', async () => {
       const r = resolveImg(curPage().key); if (!r) { toast('请先为本页放一张照片'); return; }
-      const rec = await makeRecord('all', r.blob, r.name, { ...r.crop }); if (images.all) dropRecord('all');
+      const rec = await makeRecord('all', r.blob, r.name, { ...r.crop }); rec.origin = r.origin ? { ...r.origin } : null; if (images.all) dropRecord('all');
       images.all = rec; DB.put(rec); toast('已用于所有还没有照片的页面'); renderAll();
     });
 
@@ -206,7 +213,7 @@
     for (const f of ok) {
       if (i >= ps.length) break;
       try {
-        const key = ps[i].key; const rec = await makeRecord(key, f, f.name);
+        const key = ps[i].key; const rec = await makeRecord(key, f, f.name); rec.origin = { kind: 'upload', type: f.type };
         if (images[key]) dropRecord(key);
         images[key] = rec; DB.put(rec); placed++; i++;
       } catch (err) { toast(`「${f.name}」${err.message}`); }
@@ -417,13 +424,142 @@
   function hidePop() { $('pop').hidden = true; }
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#pop') && !e.target.closest('.day-hit')) hidePop(); });
 
+  /* ================= 云端保存：台历跟着账号走 =================
+   * 设计数据与用户自己的照片存在 /rili/api/（只有本人能读写）；模板配图不上传，换设备时按参数重画或从网站重新取。
+   * 本机副本只是缓存：sync = { uid: 本机缓存属于哪个账号, version: 最后一次同步的云端版本, dirty: 有没有还没保存的改动 }
+   */
+  const API = '/rili/api/', SYNC_KEY = 'rili.sync';
+  let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } })();
+  let syncUid = null, pulling = false, pushing = false, pushAgain = false, pushTimer = 0, retryTimer = 0;
+  const saveSync = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { /* ignore */ } };
+  function onLocalChange() {
+    if (pulling || !syncUid) return;
+    sync.dirty = true; sync.at = Date.now(); saveSync(); setSyncState('pending');
+    clearTimeout(pushTimer); pushTimer = setTimeout(push, 1500);
+  }
+  async function api(method, path, body, ctype) {
+    const o = { method, credentials: 'same-origin', cache: 'no-store', headers: {} };
+    if (body !== undefined) { if (body instanceof Blob) { o.body = body; o.headers['Content-Type'] = ctype; } else { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); } }
+    const r = await fetch(API + path, o); let j = null; try { j = await r.json(); } catch (e) { /* ignore */ }
+    return { status: r.status, json: j };
+  }
+  let syncText = '';
+  function setSyncState(s, detail) {
+    const el = $('syncState'); if (!el) return;
+    const map = { saved: ['已保存到账号', 'ok'], pending: ['有改动，稍后自动保存', ''], saving: [detail || '正在保存到账号…', 'busy'], offline: ['网络断开，恢复后自动保存', 'warn'], error: [detail || '保存失败，稍后自动重试', 'warn'], '': ['', ''] };
+    const [t, c] = map[s] || map['']; syncText = t;
+    el.textContent = t; el.className = 'sync ' + c; el.hidden = !t || !syncUid;
+  }
+  async function sha256(blob) {
+    const d = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+    return Array.from(new Uint8Array(d), (x) => x.toString(16).padStart(2, '0')).join('');
+  }
+  async function payload() {
+    const imgs = {};
+    for (const [k, r] of Object.entries(images)) {
+      let o = r.origin;
+      if (!o) o = r.origin = { kind: 'upload', type: /^image\/(jpeg|png|webp)$/.test(r.blob.type) ? r.blob.type : 'image/jpeg' };
+      if (o.kind === 'upload' && !o.hash) { o.hash = await sha256(r.blob); DB.put(r, true); }
+      imgs[k] = { ...o, w: r.w, h: r.h, name: r.name || '', crop: r.crop };
+    }
+    return { state: { ...state }, images: imgs };
+  }
+  async function push(force) {
+    if (!syncUid || pulling) return;
+    if (pushing) { pushAgain = true; return; }
+    pushing = true; clearTimeout(retryTimer);
+    const started = Date.now();
+    try {
+      setSyncState('saving');
+      const r = await api('PUT', 'project', { ...(await payload()), base: sync.version || 0, force: !!force });
+      if (r.status === 409) { pushing = false; const g = await api('GET', 'project'); return onConflict(g.json && g.json.project); }
+      if (r.status === 401) { setSyncState('error', '登录已失效，请重新登录'); return; }
+      if (r.status !== 200) throw new Error((r.json && r.json.error) || '保存失败，稍后自动重试');
+      sync.version = r.json.version; sync.updated = r.json.updated; saveSync();
+      const miss = r.json.missing || [];
+      for (let i = 0; i < miss.length; i++) {
+        const rec = Object.values(images).find((x) => x.origin && x.origin.hash === miss[i]); if (!rec) continue;
+        setSyncState('saving', `正在上传照片 ${i + 1} / ${miss.length}…`);
+        const u = await api('PUT', 'img/' + miss[i], rec.blob, rec.origin.type);
+        if (u.status !== 200 && u.status !== 409) throw new Error((u.json && u.json.error) || '照片上传失败，稍后自动重试');
+      }
+      if (!sync.at || sync.at <= started) { sync.dirty = false; saveSync(); }
+      setSyncState(sync.dirty ? 'pending' : 'saved');
+    } catch (e) {
+      setSyncState(navigator.onLine === false ? 'offline' : 'error', e.message);
+      retryTimer = setTimeout(push, 20000);
+    } finally {
+      pushing = false;
+      if (pushAgain) { pushAgain = false; push(); } else if (sync.dirty && !retryTimer) { pushTimer = setTimeout(push, 1500); }
+    }
+  }
+  window.addEventListener('online', () => { if (syncUid && sync.dirty) push(); });
+  window.addEventListener('beforeunload', (e) => { if (syncUid && (sync.dirty || pushing)) { e.preventDefault(); e.returnValue = ''; } });
+  /** 从账号载入台历（换设备、或别的设备上改过） */
+  async function pull(p) {
+    pulling = true;
+    try {
+      setSyncState('saving', '正在从账号载入台历…');
+      state = sanitize({ ...DEFAULTS, ...p.state }); lastSig = sig();
+      for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } }
+      await DB.clear();
+      syncers.forEach((f) => f()); renderAll();
+      const keys = Object.keys(p.images); let done = 0;
+      await Promise.all(keys.map(async (k) => {
+        const m = p.images[k]; let blob, known = null;
+        if (m.kind === 'upload') { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin' }); if (!r.ok) return; blob = await r.blob(); }
+        else if (m.kind === 'sample') { const r = await fetch(m.src); if (!r.ok) return; blob = await r.blob(); }
+        else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: m.w, h: m.h }, 0.92, 1400); blob = pr.blob; known = { w: m.w, h: m.h, preview: pr.preview }; }
+        const rec = await makeRecord(k, blob, m.name, m.crop, known);
+        rec.origin = m.kind === 'upload' ? { kind: 'upload', hash: m.hash, type: m.type } : m.kind === 'sample' ? { kind: 'sample', src: m.src } : { kind: 'gen', seed: m.seed, month: m.month, mood: m.mood };
+        images[k] = rec; DB.put(rec, true); done++;
+        toast(`正在载入你的台历 ${done} / ${keys.length}…`, 0);
+        if (k === curPage().key) renderMain();
+      }));
+      sync.version = p.version; sync.updated = p.updated; sync.dirty = false; saveSync();
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
+      renderAll(); toast('已载入你账号里的台历');
+    } finally { pulling = false; setSyncState('saved'); }
+  }
+  function onConflict(p) {
+    if (!p) return;
+    const t = new Date((p.updated || 0) * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    modal('选择要保留的台历', `<p>你在别的设备上也改过台历。账号里的版本更新于 <b>${t}</b>，这台设备上还有没保存的改动。</p><p class="hint">保留一份后，另一份会被替换。</p>`,
+      [['用账号里的', 'ghost', () => { closeModal(); pull(p); }], ['用这台设备的', 'primary', () => { closeModal(); push(true); }]]);
+  }
+  /** 清掉本机缓存（退出登录、或换了别的账号） */
+  async function clearLocal() {
+    pulling = true;
+    for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } }
+    await DB.clear();
+    state = sanitize(null); lastSig = sig();
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(STARTED); } catch (e) { /* ignore */ }
+    sync = {}; saveSync(); syncUid = null; pulling = false;
+    syncers.forEach((f) => f()); setSyncState('');
+  }
+  /** 登录后：对齐本机与账号里的台历 */
+  async function syncOnLogin() {
+    const A = ACC(); const u = A ? await A.me() : null; if (!u) return;
+    if (sync.uid && sync.uid !== u.id) await clearLocal(); // 本机缓存是别的账号的：不混用
+    syncUid = u.id; sync.uid = u.id; saveSync();
+    let r;
+    try { r = await api('GET', 'project'); } catch (e) { setSyncState('offline'); return; }
+    if (r.status !== 200) { setSyncState('error', '暂时连不上账号保存，改动先存在本机'); return; }
+    const p = r.json.project, has = Object.keys(images).length > 0;
+    if (!p) { if (has) { sync.dirty = true; await push(); } else setSyncState('saved'); return; }
+    if (!has) return pull(p);
+    if (!sync.dirty) { if (sync.version !== p.version) return pull(p); if (p.missing && p.missing.length) return push(); return setSyncState('saved'); }
+    if (sync.version === p.version) return push();
+    return onConflict(p);
+  }
+
   /* ================= UBAI 账号（theubai.cn/account，全站统一） ================= */
   const ACC = () => window.UBAIAccount || null;
   const loggedIn = () => { const A = ACC(); return A ? A.on() : /(?:^|;\s*)ubai_in=1(?:;|$)/.test(document.cookie); };
   const SRC = 'rili';
   let pendingPress = false;
   /**
-   * 页头账号：点头像不离开日历，弹出小菜单——我的台历（本机）、账号资料（在本页盖一层账号页）、
+   * 页头账号：点头像不离开日历，弹出小菜单——我的台历（同步状态）、账号资料（在本页盖一层账号页）、
    * UBAI 账号中心、退出登录（退出后回到日历首页）。
    */
   function renderAcct() {
@@ -447,7 +583,7 @@
     const nm = ME ? (ME.name || (ME.email || '').split('@')[0]) : '';
     const m = document.createElement('div'); m.className = 'acct-menu'; m.id = 'acctMenu'; m.setAttribute('role', 'menu');
     m.innerHTML = `<div class="mh"><b>${nm || '我的账号'}</b><span>${ME && ME.email ? ME.email : 'UBAI 前线部署账号'}</span></div>
-      <div class="mi-info"><b>我的台历</b><span>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'} · ${P.name}${n ? ` · ${n} 张照片` : ''}</span><small>保存在这台设备的浏览器里，照片不上传</small></div>
+      <div class="mi-info"><b>我的台历</b><span>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'} · ${P.name}${n ? ` · ${n} 张照片` : ''}</span><small>${syncText || '已保存到账号'} · 换设备登录也能接着做</small></div>
       <button type="button" role="menuitem" data-a="tpl">作品与模板</button>
       <button type="button" role="menuitem" data-a="me">账号资料与安全</button>
       <a role="menuitem" href="/account/?src=rili&amp;next=%2Frili%2F">UBAI 账号中心<small>构建部、飞脚制作部的项目</small></a>
@@ -464,12 +600,19 @@
   function closeMenu() { const m = $('acctMenu'); if (m) m.remove(); const b = $('whoBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
   document.addEventListener('click', (e) => { if (!e.target.closest('#acctMenu')) closeMenu(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
-  /** 退出：留在日历，回到作品展示首页（台历本身仍保存在本机，下次登录接着做） */
+  /** 退出：先把改动保存到账号，再清掉本机副本（共用电脑上不留下照片），回到作品展示首页 */
   async function logout() {
     const A = ACC();
+    if (syncUid && sync.dirty) { toast('正在保存到账号…', 0); await Promise.race([push(), new Promise((r) => setTimeout(r, 15000))]); }
+    if (sync.dirty) {
+      const go = await new Promise((res) => modal('还有改动没保存到账号', '<p>网络不太顺，最近的改动还没保存到账号。现在退出，这些改动会留在这台设备上，下次用同一个账号登录时会继续保存。</p>',
+        [['先不退出', 'ghost', () => { closeModal(); res(false); }], ['仍然退出', 'primary', () => { closeModal(); res(true); }]]));
+      if (!go) return;
+    }
     try { if (A) { if (A.forget) A.forget(); await A.api('logout', {}); A.reset(null); } else await fetch('/account/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ignore */ }
+    if (!sync.dirty) await clearLocal(); else { syncUid = null; setSyncState(''); }
     ME = null; closeModal(); showGuest(); window.scrollTo(0, 0);
-    toast('已退出登录。你的台历仍保存在这台设备上，登录后可以接着做');
+    toast('已退出登录。台历保存在你的账号里，换任何设备登录都能接着做');
   }
 
   /** 在本页盖一层账号页（和 theubai.cn 其他页面一致）；账号脚本没加载到时直接跳转账号页，登好再回来 */
@@ -480,7 +623,7 @@
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
-    if (e.data.ubai === 'close') { setTimeout(() => { if (!loggedIn() && !document.body.classList.contains('guest')) { ME = null; showGuest(); window.scrollTo(0, 0); } else renderAcct(); }, 380); return; }
+    if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && !document.body.classList.contains('guest')) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else renderAcct(); }, 380); return; }
     if (e.data.ubai !== 'auth') return;
     setTimeout(() => {
       renderAcct();
@@ -491,7 +634,7 @@
   });
   function gateDialog() {
     modal('登录后导出印刷文件', `<p>印刷文件<b>免费导出</b>。用邮箱注册一个 UBAI 前线部署账号，就能把 CMYK 印刷文件交给印刷厂。</p>
-      <p class="hint">你的台历设计和照片都保存在本机，登录、注册都不会丢失。</p>
+      <p class="hint">登录后，台历会保存到你的账号里，换设备也能接着做。</p>
       <p class="gate-note">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计。同一个账号也能查看在构建部、飞脚制作部的项目进度。</p>`,
       [['登录', 'ghost', () => { pendingPress = true; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingPress = true; closeModal(); openAuth('register'); }]]);
   }
@@ -623,6 +766,7 @@
       await Promise.all(ps.map((pg, i) => {
         const [src, cx, cy] = t.photos[pageMonth(pg)];
         return fetch(src).then((r) => r.blob()).then((b) => makeRecord(pg.key, b, src.split('/').pop(), { zoom: 1, cx, cy })).then((rec) => {
+          rec.origin = { kind: 'sample', src };
           images[pg.key] = rec; DB.put(rec); done++;
           toast(`正在载入「${t.name}」照片 ${done} / ${ps.length}…`, 0);
           if (i === state.page) renderMain();
@@ -645,6 +789,7 @@
     await Promise.all(order.map((i) => ART.paintPair({ seed: t.seed, month: pageMonth(ps[i]), mood: t.mood, w, h }, 0.92, 1400)
       .then((r) => makeRecord(ps[i].key, r.blob, `${t.name} · ${ps[i].label}.jpg`, null, { w, h, preview: r.preview }))
       .then((rec) => {
+        rec.origin = { kind: 'gen', seed: t.seed, month: pageMonth(ps[i]), mood: t.mood };
         images[ps[i].key] = rec; DB.put(rec); done++;
         toast(`正在绘制「${t.name}」配图 ${done} / ${ps.length}…`, 0);
         if (i === state.page) renderMain();
@@ -669,13 +814,13 @@
     renderAcct(); requestAnimationFrame(() => { renderAll(); });
   }
   function showGuest() { document.body.classList.add('guest'); renderAcct(); buildGallery(); }
-  function afterLogin() {
-    const t = takePendingTpl();
-    let first = false; try { first = !localStorage.getItem(STARTED); } catch (e) { /* ignore */ }
-    if (t) return applyTemplate(t);
+  async function afterLogin() {
     enterEditor();
-    if (first && !Object.keys(images).length && TPL[0]) applyTemplate(TPL[0]); // 第一次进来：先给一本好看的样子，再换照片
-    else { try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ } }
+    await syncOnLogin();  // 先对齐账号里的台历，再处理模板
+    const t = takePendingTpl();
+    if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
+    if (!Object.keys(images).length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片
+    try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.auth)));
   $('openGallery').onclick = () => { document.body.classList.add('show-gallery'); buildGallery(); window.scrollTo(0, 0); };
@@ -802,18 +947,19 @@
     if (loggedIn()) renderAll(); else showGuest();
     $('lookup').value = `${state.year}-01-01`; $('lookupResult').innerHTML = dayDetailHtml(`${state.year}-01-01`);
     const recs = await DB.all();
-    for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); } catch (e) { /* 忽略损坏记录 */ } } }
+    for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }
     if (recs && recs.length && loggedIn()) renderAll();
-    save();
+    lastSig = sig(); save();
+    if (!loggedIn() && sync.uid && !sync.dirty) await clearLocal(); // 在别处退出过：清掉本机副本
     renderAcct();
     if (loggedIn()) afterLogin();
     const q = new URLSearchParams(location.search);
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
-    if (q.get('out') === '1') toast('已退出登录。你的台历仍保存在这台设备上，登录后可以接着做');
+    if (q.get('out') === '1') toast('已退出登录。台历保存在你的账号里，换任何设备登录都能接着做');
     if (q.get('export') === 'press') { if (loggedIn()) pressDialog(); else { pendingPress = true; gateDialog(); } }
     if (q.has('verified') || q.has('export') || q.has('out')) history.replaceState(null, '', location.pathname);
   }
   // 自动化验收用
-  window.__rlgf = { get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };
+  window.__rlgf = { get sync() { return sync; }, push, get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };
   boot();
 })();

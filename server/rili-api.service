@@ -1,0 +1,21 @@
+# /etc/systemd/system/rili-api.service
+[Unit]
+Description=日历工房 · 云端保存（theubai.cn/rili/api/）
+After=network.target ubai-account.service
+
+[Service]
+User=rili
+Group=rili
+Environment=RILI_ACCOUNT_API=http://127.0.0.1:8094
+ExecStart=/usr/bin/python3.11 /srv/rili-api/rili_api.py --host 127.0.0.1 --port 8095 --state /var/lib/rili
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/rili
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

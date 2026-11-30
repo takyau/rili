@@ -4,7 +4,7 @@
 
 未登录可以浏览网站和五本示范台历；开始制作需要注册 UBAI 前线部署账号（免费，与 theubai.cn 全站通用），注册后可一键套用模板。选尺寸、放照片、挑风格，就能导出一份**可以直接交给印刷厂**的印刷文件。
 
-日历工房由 **UBAI 构建部** 构建、**UBAI 飞脚制作部** 设计。照片只在你自己的浏览器里处理，**不会上传**到任何服务器；打开过一次后，断网也能继续使用。
+日历工房由 **UBAI 构建部** 构建、**UBAI 飞脚制作部** 设计。台历和照片**跟着账号走**：保存在你的 UBAI 账号里（服务器在中国境内），只有你自己能看到，换设备登录接着做；注销账号时一并删除。印刷文件在你自己的电脑上生成。
 
 ## 三步做好一本台历
 
@@ -35,6 +35,7 @@
 
 纯静态网站，没有构建步骤。
 
+- **第一次部署云端保存**：`sh tools/deploy-aliyun.sh setup`（建服务账号 rili、数据目录 /var/lib/rili、systemd 服务）。
 - **阿里云（国内访问）**：`sh tools/deploy-aliyun.sh` 发布到 `theubai.cn/rili/`（nginx 片段 `/etc/nginx/snippets/rili.locations.conf`）；`sh tools/deploy-aliyun.sh rollback` 回滚到上一个版本。发布前会自动运行校验，校验不通过不会发布。
 - **GitHub Pages（备用）**：推送到 `main` 分支后自动上线。
 
@@ -52,7 +53,10 @@
 | `js/art.js` | 生成式中式山水配图（后台线程绘制，可按印刷分辨率重绘） |
 | `js/templates.js` | 作品模板：「蓝调」（人物）、「家私」（家具）两款照片模板主打，另有五款国风生成配图模板 |
 | `img/samples/` | 示范照片（网页尺寸，仅供展示；正式印刷需换成 2500 像素以上的原图） |
-| `sw.js` | 离线缓存 |
+| `sw.js` | 离线缓存（只缓存网页文件，不碰账号与云端保存接口） |
+| `server/rili_api.py` | 云端保存服务：台历设计与用户上传的照片，按 UBAI 账号隔离；注销账号时一并删除 |
+| `server/rili.locations.conf` | nginx 片段：/rili/ 网页与 /rili/api/ 云端保存 |
+| `server/rili-api.service` | systemd 服务 |
 | `js/app.js` | 交互、图片拖动缩放、偏好保存与旧缓存清理 |
 | `tools/build-lunar-data.mjs` | 天文推算 + 香港天文台历表交叉校验，生成农历数据 |
 | `tools/verify.mjs` | 历法断言与全纸张排版越界检查 |

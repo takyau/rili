@@ -11,9 +11,9 @@
 <meta property="og:title" content="日历工房 · 做一本自己的台历">
 <meta property="og:image" content="https://theubai.cn/rili/img/samples/woman-blue.jpg">
 <link rel="preload" as="image" href="img/samples/woman-blue.jpg">
-<meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。照片不上传，免费使用。">
+<meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。台历跟着账号走，换设备也能接着做。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=10">
+<link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
 <header class="topbar">
@@ -25,6 +25,7 @@
     </div>
   </div>
   <div class="top-actions">
+    <span class="sync" id="syncState" hidden></span>
     <span class="acct" id="acct"></span>
     <button class="btn ghost editor-only" type="button" id="openGallery">作品与模板</button>
     <button class="btn editor-only" data-export="image" title="保存当前页为高清图片，适合分享">保存图片</button>
@@ -74,7 +75,7 @@
     <div><b>历法准确</b><span>天文推算并与香港天文台历表逐日核对；2027 年放假调休依国务院通知标注。</span></div>
     <div><b>印厂直接能用</b><span>CMYK、3 毫米出血、裁切线、装订孔安全区，附印刷说明。</span></div>
     <div><b>字大清楚</b><span>按纸张与阅读距离设定字号下限，小台历也看得清。</span></div>
-    <div><b>照片不上传</b><span>照片只在你的浏览器里处理，不经过任何服务器。</span></div>
+    <div><b>跟着账号走</b><span>台历和照片保存在你的账号里，只有你自己能看到；换电脑、换手机登录都能接着做。</span></div>
   </div>
   <div class="final-cta guest-only">
     <p>七款模板，五种常用尺寸，免费注册即可开始。</p>
@@ -173,7 +174,7 @@
     </section>
     <footer class="credits">
       <p class="made">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计 · <a href="/">UBAI 前线部署</a></p>
-      <p>照片只在你的浏览器里处理，不会上传。</p>
+      <p>台历和照片保存在你的 UBAI 账号里，只有你自己能看到；注销账号时一并删除。印刷文件在你自己的电脑上生成。</p>
       <p>历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
       <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
     </footer>
@@ -203,16 +204,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=10"></script>
-<script src="js/data/holidays.js?v=10"></script>
-<script src="js/calendar-core.js?v=10"></script>
-<script src="js/layout.js?v=10"></script>
-<script src="js/export.js?v=10"></script>
-<script src="js/print.js?v=10"></script>
-<script src="js/art.js?v=10"></script>
-<script src="js/templates.js?v=10"></script>
+<script src="js/data/lunar-data.js?v=11"></script>
+<script src="js/data/holidays.js?v=11"></script>
+<script src="js/calendar-core.js?v=11"></script>
+<script src="js/layout.js?v=11"></script>
+<script src="js/export.js?v=11"></script>
+<script src="js/print.js?v=11"></script>
+<script src="js/art.js?v=11"></script>
+<script src="js/templates.js?v=11"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=10"></script>
+<script src="js/app.js?v=11"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

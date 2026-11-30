@@ -371,3 +371,12 @@ body.guest .showcase, body.show-gallery .showcase { display: block !important; }
 .acct-menu a small { color: var(--faint); font-size: 11.5px; }
 .acct-menu .out { color: var(--accent); border-top: 1px solid var(--line); border-radius: 0 0 8px 8px; margin-top: 4px; }
 @media (max-width: 900px) { .acct-menu { right: 0; width: min(300px, 92vw); } }
+
+/* —— 云端保存状态 —— */
+.sync { font-size: 12px; color: var(--on-dark-sub); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; margin-right: 4px; }
+.sync::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: #6b6e63; }
+.sync.ok::before { background: #4fbf88; }
+.sync.busy::before { background: var(--wine-soft); animation: pulse 1s ease-in-out infinite; }
+.sync.warn { color: #f3b0a8; } .sync.warn::before { background: #e5484d; }
+@keyframes pulse { 50% { opacity: .3; } }
+@media (max-width: 900px) { .sync { grid-column: 1 / -1; justify-content: flex-end; } }

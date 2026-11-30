@@ -261,3 +261,24 @@ body.guest .showcase, body.show-gallery .showcase { display: block !important; }
   .viewer { padding: 8px; }
   .viewer-stage { padding: 10px 6px; gap: 6px; }
 }
+
+/* —— 部门标识：使用官方标志原样，不改色、不重绘 ——
+ * 构建部：官方横版浅底矢量标（img/brand/ubai-deploy.svg）
+ * 飞脚制作部：官方银色横版标（img/brand/ubai-flykick.png）只有深底版本，按原设计放在深色底块上 */
+.cobrand { display: inline-flex; align-items: center; gap: calc(var(--h) * .42); vertical-align: middle; line-height: 0; }
+.cobrand a, .credits .cobrand a, .brand p .cobrand a { display: inline-flex; align-items: center; border: 0; text-decoration: none; transition: opacity .15s; }
+.cobrand a:hover { opacity: .8; }
+.cobrand .lg-d img { height: var(--h); width: auto; display: block; }
+.cobrand .lg-f { background: #1B1C18; border-radius: calc(var(--h) * .16); padding: calc(var(--h) * .1) calc(var(--h) * .3); }
+.cobrand .lg-f img { height: calc(var(--h) * .8); width: auto; display: block; }
+.cobrand i { font-style: normal; color: var(--faint); font-size: calc(var(--h) * .55); line-height: 1; }
+.brand p { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.credits .made { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.credits.wide .made { justify-content: center; }
+.made-t { color: var(--sub); letter-spacing: .1em; }
+.by { margin-top: 22px; }
+.cross .lg { display: block; height: 30px; margin-bottom: 8px; line-height: 0; }
+.cross .lg img { height: 100%; width: auto; }
+.cross .lg.f { display: inline-block; background: #1B1C18; border-radius: 5px; padding: 4px 9px; height: 30px; }
+.cross .lg.f img { height: 22px; }
+@media (max-width: 900px) { .brand p .cobrand { --h: 15px !important; } }

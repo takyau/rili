@@ -13,7 +13,7 @@
 <link rel="preload" as="image" href="img/samples/woman-blue.jpg">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。照片不上传，免费使用。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=6">
+<link rel="stylesheet" href="css/app.css?v=7">
 </head>
 <body>
 <header class="topbar">
@@ -21,7 +21,7 @@
     <span class="seal" aria-hidden="true">历</span>
     <div>
       <h1>日历工房</h1>
-      <p>做一本自己的台历 · <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> × <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a></p>
+      <p>做一本自己的台历 · <span class="cobrand" style="--h:17px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy.svg" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></a></span></p>
     </div>
   </div>
   <div class="top-actions">
@@ -47,7 +47,7 @@
       <div class="hero-cta member-only">
         <button class="btn primary big" type="button" id="backToEditor">回到我的台历</button>
       </div>
-      <p class="by">由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+      <p class="by"><span class="cobrand" style="--h:26px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy.svg" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></a></span></p>
     </div>
     <div class="hero-art" id="heroArt">
       <img class="hero-photo" src="img/samples/woman-blue.jpg" alt="" width="1350" height="900" fetchpriority="high">
@@ -81,7 +81,7 @@
     <button class="btn primary big" type="button" data-auth="register">免费注册，开始制作</button>
   </div>
   <footer class="credits wide">
-    <p class="made">日历工房由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+    <p class="made"><span class="made-t">日历工房 · 出品</span><span class="cobrand" style="--h:22px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy.svg" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></a></span></p>
     <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
   </footer>
 </section>
@@ -172,7 +172,7 @@
       <div class="lookup-result" id="lookupResult"></div>
     </section>
     <footer class="credits">
-      <p class="made">日历工房由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+      <p class="made"><span class="made-t">日历工房 · 出品</span><span class="cobrand" style="--h:22px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy.svg" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></a></span></p>
       <p>照片只在你的浏览器里处理，不会上传。</p>
       <p>历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
       <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
@@ -203,16 +203,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=6"></script>
-<script src="js/data/holidays.js?v=6"></script>
-<script src="js/calendar-core.js?v=6"></script>
-<script src="js/layout.js?v=6"></script>
-<script src="js/export.js?v=6"></script>
-<script src="js/print.js?v=6"></script>
-<script src="js/art.js?v=6"></script>
-<script src="js/templates.js?v=6"></script>
+<script src="js/data/lunar-data.js?v=7"></script>
+<script src="js/data/holidays.js?v=7"></script>
+<script src="js/calendar-core.js?v=7"></script>
+<script src="js/layout.js?v=7"></script>
+<script src="js/export.js?v=7"></script>
+<script src="js/print.js?v=7"></script>
+<script src="js/art.js?v=7"></script>
+<script src="js/templates.js?v=7"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=6"></script>
+<script src="js/app.js?v=7"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

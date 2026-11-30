@@ -413,6 +413,56 @@
   function hidePop() { $('pop').hidden = true; }
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#pop') && !e.target.closest('.day-hit')) hidePop(); });
 
+  /* ================= UBAI 账号（theubai.cn/account，全站统一） ================= */
+  const ACC = () => window.UBAIAccount || null;
+  const loggedIn = () => { const A = ACC(); return A ? A.on() : /(?:^|;\s*)ubai_in=1(?:;|$)/.test(document.cookie); };
+  const SRC = 'rili';
+  let pendingPress = false;
+  function renderAcct() {
+    const el = $('acct'); if (!el) return;
+    if (!loggedIn()) { el.innerHTML = '<button class="btn ghost" type="button" id="loginBtn">登录 / 注册</button>'; $('loginBtn').onclick = () => openAuth('login'); return; }
+    el.innerHTML = '<a class="who" href="/account/" title="我的前线部署账号"><span class="av">我</span><span class="nm">我的账号</span></a>';
+    const A = ACC();
+    if (A) A.me().then((u) => {
+      if (!u) { if (!loggedIn()) renderAcct(); return; }
+      const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
+      el.querySelector('.av').textContent = nm.charAt(0).toUpperCase(); el.querySelector('.nm').textContent = nm;
+    });
+  }
+  /** 在本页盖一层账号页（和 theubai.cn 其他页面一致）；账号脚本没加载到时直接跳转账号页，登好再回来 */
+  function openAuth(what) {
+    const A = ACC();
+    if (A && A.openSheet) A.openSheet(what, SRC);
+    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingPress ? '?export=press' : ''))}#${what}`;
+  }
+  window.addEventListener('message', (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.ubai !== 'auth') return;
+    setTimeout(() => {
+      renderAcct();
+      if (pendingPress && loggedIn()) { pendingPress = false; pressDialog(); }
+    }, 380);
+  });
+  function gateDialog() {
+    modal('登录后导出印刷文件', `<p>印刷文件<b>免费导出</b>。用邮箱注册一个 UBAI 前线部署账号，就能把 CMYK 印刷文件交给印刷厂。</p>
+      <p class="hint">你的台历设计和照片都保存在本机，登录、注册都不会丢失。</p>
+      <p class="gate-note">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计。同一个账号也能查看在构建部、飞脚制作部的项目进度。</p>`,
+      [['登录', 'ghost', () => { pendingPress = true; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingPress = true; closeModal(); openAuth('register'); }]]);
+  }
+  const SHARE_URL = 'https://theubai.cn/rili/';
+  async function shareSite() {
+    const data = { title: '日历工房 · 做一本自己的台历', text: '选尺寸、放照片，免费导出印刷厂能直接用的台历文件。', url: SHARE_URL };
+    try {
+      if (navigator.share) { await navigator.share(data); return; }
+      await navigator.clipboard.writeText(`${data.title}\n${data.text}\n${data.url}`); toast('链接已复制，发给朋友吧');
+    } catch (e) { if (e && e.name !== 'AbortError') toast('复制失败，网址是 ' + SHARE_URL, 5000); }
+  }
+  function crossCards() {
+    return `<div class="cross">
+      <a href="/flykick/" target="_blank" rel="noopener"><b>UBAI 飞脚制作部</b><span>想要更专业的设计？企业定制台历、品牌视觉、产品图像，交给飞脚。</span></a>
+      <a href="/deploy/" target="_blank" rel="noopener"><b>UBAI 构建部</b><span>想给自己的业务也做一个这样的在线工具？网站、小程序、智能体，交给构建部。</span></a>
+    </div>`;
+  }
+
   /* ================= 导出 ================= */
   let toastTimer = 0;
   function toast(msg, ms = 3000) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
@@ -434,7 +484,7 @@
     if (busy) return;
     if (kind === 'image') return saveImage();
     if (kind === 'home') return homePrintDialog();
-    if (kind === 'press') return pressDialog();
+    if (kind === 'press') return loggedIn() ? pressDialog() : gateDialog();
   }
 
   async function saveImage() {
@@ -480,7 +530,8 @@
       ['分辨率', `${state.dpi} DPI`],
       ['装订', state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
       ['建议纸张', P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
-      ['色彩提示', '本文件为通用 CMYK 转换，未嵌入 ICC。对颜色要求高时，请印厂先出数码样确认']
+      ['色彩提示', '本文件为通用 CMYK 转换，未嵌入 ICC。对颜色要求高时，请印厂先出数码样确认'],
+      ['出品', '日历工房（theubai.cn/rili/）· UBAI 构建部 构建 × UBAI 飞脚制作部 设计']
     ];
   }
   function pressDialog() {
@@ -506,7 +557,8 @@
         const pxW = Math.round(r.size.fullW / 25.4 * dpi), pxH = Math.round(r.size.fullH / 25.4 * dpi);
         const data = await PR.rasterize(r.svg, pxW, pxH);
         const jpg = await PR.encodeCmykJpeg(data, 92);
-        out.push({ jpg, pxW, pxH });
+        const slug = await PR.makeSlug(`${workName()} · ${pg.label}（${i + 1}/${ps.length}）　成品 ${P.w}×${P.h} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI　　日历工房 · UBAI 构建部 × UBAI 飞脚制作部`, P.w - 20);
+        out.push({ jpg, pxW, pxH, slug });
       }
       setP(0.96, '正在打包…');
       const pdf = PR.buildPdf(out, { trimW: P.w, trimH: P.h, bleed: 3, title: workName() });
@@ -515,7 +567,10 @@
       const zip = await X.makeZip([{ name: `${workName()}_印刷文件.pdf`, data: pdf }, { name: '印刷说明.txt', data: '﻿' + note }]);
       X.download(zip, `${workName()}_交印厂.zip`);
       setP(1, `完成：PDF ${(pdf.size / 1048576).toFixed(1)} MB。把这个 ZIP 直接发给印刷厂即可。`);
-      $('modalActions').replaceChildren(Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: closeModal }));
+      $('pressMsg').insertAdjacentHTML('afterend', crossCards());
+      $('modalActions').replaceChildren(
+        Object.assign(document.createElement('button'), { className: 'btn ghost', textContent: '推荐给朋友', onclick: shareSite }),
+        Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: closeModal }));
     } catch (err) {
       console.error(err); setP(0, '生成失败：' + (err.message || err) + '。可尝试关闭其他标签页后重试，或使用电脑上的 Chrome / Edge。');
     } finally { busy = false; }
@@ -532,6 +587,11 @@
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); } catch (e) { /* 忽略损坏记录 */ } } }
     if (recs && recs.length) renderAll();
     save();
+    renderAcct();
+    const q = new URLSearchParams(location.search);
+    if (q.get('verified') === '1') toast('邮箱已确认，可以导出印刷文件了');
+    if (q.get('export') === 'press') { if (loggedIn()) pressDialog(); else { pendingPress = true; gateDialog(); } }
+    if (q.has('verified') || q.has('export')) history.replaceState(null, '', location.pathname);
   }
   // 自动化验收用
   window.__rlgf = { get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };

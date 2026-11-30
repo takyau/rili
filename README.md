@@ -1,8 +1,10 @@
 # 日历工房 · 做一本自己的台历
 
-在线地址：https://rili.theubai.cn/（备用：https://takyau.github.io/rili/）
+在线地址：https://theubai.cn/rili/（与 UBAI 账号同站；rili.theubai.cn 与 GitHub Pages 均自动跳转到这里）
 
-免费、无需注册。选尺寸、放照片、挑风格，就能导出一份**可以直接交给印刷厂**的印刷文件。照片只在你自己的浏览器里处理，**不会上传**到任何服务器；打开过一次后，断网也能继续使用。
+设计免费、无需注册；导出印刷文件需要登录 UBAI 前线部署账号（免费注册，与 theubai.cn 全站通用）。选尺寸、放照片、挑风格，就能导出一份**可以直接交给印刷厂**的印刷文件。
+
+日历工房由 **UBAI 构建部** 构建、**UBAI 飞脚制作部** 设计。照片只在你自己的浏览器里处理，**不会上传**到任何服务器；打开过一次后，断网也能继续使用。
 
 ## 三步做好一本台历
 
@@ -33,7 +35,7 @@
 
 纯静态网站，没有构建步骤。
 
-- **阿里云（国内访问）**：`sh tools/deploy-aliyun.sh` 发布到 `rili.theubai.cn`；`sh tools/deploy-aliyun.sh rollback` 回滚到上一个版本。发布前会自动运行校验，校验不通过不会发布。
+- **阿里云（国内访问）**：`sh tools/deploy-aliyun.sh` 发布到 `theubai.cn/rili/`（nginx 片段 `/etc/nginx/snippets/rili.locations.conf`）；`sh tools/deploy-aliyun.sh rollback` 回滚到上一个版本。发布前会自动运行校验，校验不通过不会发布。
 - **GitHub Pages（备用）**：推送到 `main` 分支后自动上线。
 
 ## 目录

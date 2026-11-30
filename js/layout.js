@@ -234,6 +234,15 @@
     B.text(x, y + size * 0.88, str, size, { fill: B.theme.sub, ls, bounds: { x, y, w, h: size * 1.2 }, role: 'header', minPt: mn });
   }
 
+  /**
+   * 出品署名（封面、年历海报）：一行小字，放在文字安全区之内、与正文拉开距离，不抢主体。
+   */
+  const CREDIT = '日历工房 · UBAI 构建部 × UBAI 飞脚制作部';
+  function drawCredit(B, x, base, size, anchor, bounds) {
+    B.text(x, base, CREDIT, size, { anchor, fill: B.theme.sub, opacity: 0.85, bounds, role: 'credit' });
+    return emWidth(CREDIT) * size;
+  }
+
   /* ------------------------------------------------------------------ */
   /** 单月页 */
   function renderMonth(s, month, ctx) {
@@ -542,7 +551,7 @@
     let x = cal.x + cal.w;
     const legendText = showRest ? '' : (arr.status === 'pending' ? '红色为法定节日，放假调休以国务院通知为准' : '');
     if (legendText) {
-      if (emWidth(legendText) * legendSize <= cal.w) B.text(cal.x + cal.w, lyb, legendText, legendSize, { anchor: 'end', fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend });
+      if (emWidth(legendText) * legendSize <= cal.w) { B.text(cal.x + cal.w, lyb, legendText, legendSize, { anchor: 'end', fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend }); x -= emWidth(legendText) * legendSize; }
     } else if (showRest) {
       for (const [k, label] of [['work', '调休上班'], ['off', '放假']]) {
         x -= emWidth(label) * legendSize; B.text(x, lyb, label, legendSize, { fill: th.sub, bounds: lb, role: 'legend', minPt: T.legend });
@@ -552,6 +561,7 @@
         x -= legendSize * 1.8;
       }
     }
+    if (x - cal.x > emWidth(CREDIT) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb);
     B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(wSize / PT), metaPt: f2(meta / PT), cols, cellW: f2(cw), cellH: f2(ch), minDate: T.date };
     return finish(B, s, W, H, bleed, R, ctx);
   }
@@ -600,15 +610,16 @@
     let big = Math.min(cal.h * (R.img ? 0.5 : 0.32), cal.w * 0.96 / emWidth(yStr), 110);
     const line1 = `${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
     const line2 = C.yearCn(year) + '年';
+    const cSize = pt(T.legend), cReserve = cSize * 3;
     let t1, stack;
     for (let i = 0; i < 20; i++) {
       t1 = Math.max(pt(T.title), big * 0.2);
       while (emWidth(line1, 0.15) * t1 > cal.w && t1 > meta) t1 *= 0.94;
       stack = big * 0.74 + big * 0.24 + t1 + meta * 1.7 + (header ? meta * 2.6 : 0);
-      if (stack <= cal.h || big < pt(T.title) * 2) break;
+      if (stack + cReserve <= cal.h || big < pt(T.title) * 2) break;
       big *= 0.92;
     }
-    const top = R.img ? cal.y + cal.h - stack : cal.y + (cal.h - stack) / 2;
+    const top = R.img ? cal.y + cal.h - cReserve - stack : cal.y + (cal.h - cReserve - stack) / 2;
     const bx = { ...cal, x: cal.x - big * 0.06, y: cal.y - 0.2, w: cal.w + big * 0.06, h: cal.h + 0.4 };
     let y = top + big * 0.74;
     B.text(cal.x - big * 0.04, y, yStr, big, { num: true, bounds: bx, role: 'title' });
@@ -617,6 +628,8 @@
     y += t1 * 0.12 + meta * 1.7 - meta * 0.12;
     B.text(cal.x, y, line2, meta, { ls: 0.3, fill: th.sub, bounds: bx, role: 'meta', minPt: T.meta });
     if (header) fitHeader(B, header, cal.x, y + meta * 1.5, cal.w, meta, T.meta);
+    if (emWidth(CREDIT) * cSize <= cal.w) drawCredit(B, cal.x + cal.w, cal.y + cal.h - cSize * 0.12, cSize, 'end', cal);
+    else drawCredit(B, R.content.x + R.content.w, H - Math.max(5, R.m * 0.5) - cSize * 0.12, cSize, 'end', { x: 3, y: 3, w: W - 6, h: H - 6 }); // 文字栏太窄：放到底部留白
     B.report.sizes = { tier: tierFor(W, H).name, datePt: f2(big / PT), subPt: 0, weekPt: 0, metaPt: f2(meta / PT), minDate: 0 };
     return finish(B, s, W, H, bleed, R, ctx);
   }
@@ -647,5 +660,5 @@
   }
 
 
-  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth };
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT };
 })(typeof window !== 'undefined' ? window : globalThis);

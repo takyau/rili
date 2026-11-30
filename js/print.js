@@ -162,6 +162,25 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
+  /**
+   * 页边信息条（印刷行业惯例的 slug）：作品、页码、尺寸、出品部门。
+   * 放在出血线以外的标记区，裁切后不会出现在成品上。黑字转 CMYK 后为单色 K。
+   */
+  async function makeSlug(text, maxWmm) {
+    const dpi = 600, mm = dpi / 25.4;
+    let pt = 6.5; const font = (p) => `${Math.round(p / 72 * dpi)}px "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif`;
+    const cv = document.createElement('canvas'); const g = cv.getContext('2d', { willReadFrequently: true });
+    g.font = font(pt);
+    while (g.measureText(text).width > maxWmm * mm && pt > 5) { pt -= 0.25; g.font = font(pt); }
+    let str = text; while (g.measureText(str).width > maxWmm * mm && str.length > 4) str = str.slice(0, -2) + '…';
+    const h = Math.ceil(pt / 72 * dpi * 1.4), w = Math.ceil(g.measureText(str).width) + 4;
+    cv.width = w; cv.height = h;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+    g.font = font(pt); g.fillStyle = '#000'; g.textBaseline = 'middle'; g.fillText(str, 2, h / 2);
+    const jpg = await encodeCmykJpeg(g.getImageData(0, 0, w, h), 95);
+    return { jpg, pxW: w, pxH: h, wMm: w / mm, hMm: h / mm };
+  }
+
   /* ================= 印刷 PDF ================= */
   const enc = new TextEncoder();
   const MM = 72 / 25.4;
@@ -169,7 +188,7 @@
   function utf16hex(str) { let h = 'FEFF'; for (const ch of str) { const c = ch.codePointAt(0); if (c > 0xFFFF) { const v = c - 0x10000; h += ((0xD800 + (v >> 10)).toString(16) + (0xDC00 + (v & 0x3FF)).toString(16)).toUpperCase().padStart(8, '0'); } else h += c.toString(16).toUpperCase().padStart(4, '0'); } return `<${h}>`; }
 
   /**
-   * pages: [{ jpg, pxW, pxH }]，trimW/trimH/bleed 为毫米
+   * pages: [{ jpg, pxW, pxH, slug? }]，trimW/trimH/bleed 为毫米
    * 页面 = 成品 + 出血 + 10 毫米标记区；裁切线为 K100、0.25pt，距成品边 3 毫米起，长 5 毫米。
    */
   function buildPdf(pages, { trimW, trimH, bleed, title }) {
@@ -190,9 +209,16 @@
     }
     for (const p of pages) {
       const imgId = add([enc.encode(`<< /Type /XObject /Subtype /Image /Width ${p.pxW} /Height ${p.pxH} /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Decode [1 0 1 0 1 0 1 0] /Filter /DCTDecode /Length ${p.jpg.length} >>\nstream\n`), p.jpg, enc.encode('\nendstream')]);
-      const content = `q ${n2(bx1 - bx0)} 0 0 ${n2(by1 - by0)} ${n2(bx0)} ${n2(by0)} cm /Im0 Do Q\nq 0 0 0 1 K 0.25 w\n${marks.join('\n')}\nQ`;
+      let content = `q ${n2(bx1 - bx0)} 0 0 ${n2(by1 - by0)} ${n2(bx0)} ${n2(by0)} cm /Im0 Do Q\nq 0 0 0 1 K 0.25 w\n${marks.join('\n')}\nQ`;
+      let xo = `/Im0 ${imgId} 0 R`;
+      if (p.slug) { // 底部标记区，左端与成品边对齐后再让开裁切线 10 毫米
+        const sl = p.slug; const sid = add([enc.encode(`<< /Type /XObject /Subtype /Image /Width ${sl.pxW} /Height ${sl.pxH} /ColorSpace /DeviceCMYK /BitsPerComponent 8 /Decode [1 0 1 0 1 0 1 0] /Filter /DCTDecode /Length ${sl.jpg.length} >>\nstream\n`), sl.jpg, enc.encode('\nendstream')]);
+        const sw = sl.wMm * MM, sh = sl.hMm * MM;
+        content += `\nq ${n2(sw)} 0 0 ${n2(sh)} ${n2(tx0 + 10 * MM)} ${n2((by0 - sh) / 2)} cm /Im1 Do Q`;
+        xo += ` /Im1 ${sid} 0 R`;
+      }
       const cId = add([enc.encode(`<< /Length ${enc.encode(content).length} >>\nstream\n${content}\nendstream`)]);
-      const pId = add([enc.encode(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${n2(W)} ${n2(H)}] /BleedBox [${n2(bx0)} ${n2(by0)} ${n2(bx1)} ${n2(by1)}] /TrimBox [${n2(tx0)} ${n2(ty0)} ${n2(tx1)} ${n2(ty1)}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${cId} 0 R >>`)]);
+      const pId = add([enc.encode(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 ${n2(W)} ${n2(H)}] /BleedBox [${n2(bx0)} ${n2(by0)} ${n2(bx1)} ${n2(by1)}] /TrimBox [${n2(tx0)} ${n2(ty0)} ${n2(tx1)} ${n2(ty1)}] /Resources << /XObject << ${xo} >> >> /Contents ${cId} 0 R >>`)]);
       kids.push(pId);
     }
     objs[catalogId - 1] = [enc.encode(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`)];
@@ -212,5 +238,5 @@
     return new Blob(out, { type: 'application/pdf' });
   }
 
-  root.CalPrint = { encodeCmykJpeg, rasterize, buildPdf };
+  root.CalPrint = { encodeCmykJpeg, rasterize, buildPdf, makeSlug };
 })(window);

@@ -88,7 +88,22 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 .lookup-result dl, .popover dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; }
 .lookup-result dt, .popover dt { color: var(--sub); }
 .lookup-result dd, .popover dd { margin: 0; word-break: keep-all; }
-.foot { color: var(--faint); font-size: 11.5px; margin-top: 16px; line-height: 1.6; }
+.credits { margin-top: 18px; color: var(--faint); font-size: 11.5px; line-height: 1.7; }
+.credits p { margin: 0 0 6px; }
+.credits a, .brand p a { color: inherit; text-decoration: none; border-bottom: 1px solid var(--line); }
+.credits a:hover, .brand p a:hover { color: var(--accent); border-color: var(--accent); }
+.credits .made { color: var(--sub); font-size: 12.5px; }
+.acct { display: inline-flex; align-items: center; }
+.acct .who { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); text-decoration: none; padding: 5px 10px; border-radius: var(--radius); }
+.acct .who:hover { background: rgba(0,0,0,.04); }
+.acct .av { width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #F8F4EB; display: grid; place-items: center; font-size: 12px; }
+.cross { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.cross a { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; text-decoration: none; color: var(--ink); background: #fff; transition: border-color .15s; }
+.cross a:hover { border-color: var(--accent); }
+.cross b { display: block; font-family: var(--serif); letter-spacing: .08em; margin-bottom: 4px; }
+.cross span { color: var(--sub); font-size: 12.5px; line-height: 1.55; display: block; }
+.gate-note { color: var(--sub); font-size: 12px; margin-top: 12px; }
+@media (max-width: 560px) { .cross { grid-template-columns: 1fr; } }
 
 /* —— 画布 —— */
 .stage { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #ECE6DB; }
@@ -142,6 +157,7 @@ input[type=range] { width: 100%; accent-color: var(--accent); }
 @media (max-width: 900px) {
   .topbar { flex-direction: column; align-items: stretch; padding: 10px 12px; position: static; gap: 10px; }
   .top-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .acct { grid-column: 1 / -1; justify-content: flex-end; }
   .top-actions .btn { padding: 8px 4px; font-size: 13px; white-space: normal; line-height: 1.3; min-width: 0; }
   .workspace { display: flex; flex-direction: column; height: auto; }
   .stage { order: -1; }

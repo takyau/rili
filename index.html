@@ -2,14 +2,16 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<script>/* 正式地址在 theubai.cn/rili/（与 UBAI 账号同站）；其他地址一律转过去 */ if (/github\.io$|^rili\.theubai\.cn$/.test(location.hostname)) location.replace('https://theubai.cn/rili/' + location.search + location.hash);</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>日历工房 · 做一本自己的台历</title>
+<title>日历工房 · 做一本自己的台历 · UBAI 前线部署</title>
+<link rel="canonical" href="https://theubai.cn/rili/">
 <meta name="description" content="免费在线制作台历、挂历：选尺寸、放照片，一键导出可直接交给印刷厂的印刷文件（CMYK、3 毫米出血、裁切线）。照片只在你的浏览器里处理，不会上传。">
 <meta name="theme-color" content="#F6F2EA">
 <meta property="og:title" content="日历工房 · 做一本自己的台历">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。照片不上传，免费使用。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=3">
+<link rel="stylesheet" href="css/app.css?v=4">
 </head>
 <body>
 <header class="topbar">
@@ -17,10 +19,11 @@
     <span class="seal" aria-hidden="true">历</span>
     <div>
       <h1>日历工房</h1>
-      <p>做一本自己的台历 · 照片不上传，免费使用</p>
+      <p>做一本自己的台历 · <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> × <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a></p>
     </div>
   </div>
   <div class="top-actions">
+    <span class="acct" id="acct"></span>
     <button class="btn" data-export="image" title="保存当前页为高清图片，适合分享">保存图片</button>
     <button class="btn" data-export="home" title="用自己的打印机打印，按实际尺寸">家用打印</button>
     <button class="btn primary" data-export="press" title="CMYK、3 毫米出血、裁切线，可直接交给印刷厂">导出印刷文件</button>
@@ -103,7 +106,12 @@
       <label class="field"><span>查日子</span><input type="date" id="lookup" min="2027-01-01" max="2032-12-31"></label>
       <div class="lookup-result" id="lookupResult"></div>
     </section>
-    <p class="foot">历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
+    <footer class="credits">
+      <p class="made">日历工房由 <a href="/deploy/" target="_blank" rel="noopener">UBAI 构建部</a> 构建 · <a href="/flykick/" target="_blank" rel="noopener">UBAI 飞脚制作部</a> 设计</p>
+      <p>照片只在你的浏览器里处理，不会上传。设计免费，导出印刷文件需登录（免费注册）。</p>
+      <p>历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
+      <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
+    </footer>
   </aside>
 
   <section class="stage">
@@ -130,13 +138,14 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=3"></script>
-<script src="js/data/holidays.js?v=3"></script>
-<script src="js/calendar-core.js?v=3"></script>
-<script src="js/layout.js?v=3"></script>
-<script src="js/export.js?v=3"></script>
-<script src="js/print.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="js/data/lunar-data.js?v=4"></script>
+<script src="js/data/holidays.js?v=4"></script>
+<script src="js/calendar-core.js?v=4"></script>
+<script src="js/layout.js?v=4"></script>
+<script src="js/export.js?v=4"></script>
+<script src="js/print.js?v=4"></script>
+<script src="/account/ubai-account.js"></script>
+<script src="js/app.js?v=4"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

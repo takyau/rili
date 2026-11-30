@@ -578,24 +578,67 @@
     });
   }
   let ME = null;
+  let projectsTotal = null;  // 在构建部 / 飞脚有没有项目：有才显示入口，日历用户不会被带去不相干的地方
   function openMenu() {
-    const P = L.PAPERS[state.paper]; const n = Object.keys(images).filter((k) => k !== 'all').length;
+    const A = ACC();
     const nm = ME ? (ME.name || (ME.email || '').split('@')[0]) : '';
+    const when = sync.updated ? new Date(sync.updated * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
+    const st = sync.dirty || pushing ? (syncText || '正在保存…') : `台历已保存到账号${when ? ' · ' + when : ''}`;
     const m = document.createElement('div'); m.className = 'acct-menu'; m.id = 'acctMenu'; m.setAttribute('role', 'menu');
-    m.innerHTML = `<div class="mh"><b>${nm || '我的账号'}</b><span>${ME && ME.email ? ME.email : 'UBAI 前线部署账号'}</span></div>
-      <div class="mi-info"><b>我的台历</b><span>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'} · ${P.name}${n ? ` · ${n} 张照片` : ''}</span><small>${syncText || '已保存到账号'} · 换设备登录也能接着做</small></div>
-      <button type="button" role="menuitem" data-a="tpl">作品与模板</button>
-      <button type="button" role="menuitem" data-a="me">账号资料与安全</button>
-      <a role="menuitem" href="/account/?src=rili&amp;next=%2Frili%2F">UBAI 账号中心<small>构建部、飞脚制作部的项目</small></a>
+    m.innerHTML = `<div class="mh"><span class="av">${(nm || '我').charAt(0).toUpperCase()}</span><div><b>${esc(nm || '我的账号')}</b><span>${esc(ME && ME.email ? ME.email : '')}</span></div></div>
+      <p class="mst ${sync.dirty ? '' : 'ok'}">${esc(st)}</p>
+      <button type="button" role="menuitem" data-a="tpl">换个模板</button>
+      <button type="button" role="menuitem" data-a="name">修改称呼</button>
+      <button type="button" role="menuitem" data-a="pw">修改密码</button>
+      <a role="menuitem" data-a="proj" href="/account/" target="_blank" rel="noopener" hidden>我在构建部、飞脚的项目<small id="projN"></small></a>
       <button type="button" role="menuitem" data-a="out" class="out">退出登录</button>`;
     $('acct').appendChild(m); $('whoBtn').setAttribute('aria-expanded', 'true');
+    const showProj = (n) => { const l = m.querySelector('[data-a="proj"]'); if (l && n > 0) { l.hidden = false; m.querySelector('#projN').textContent = `${n} 个项目`; } };
+    if (projectsTotal !== null) showProj(projectsTotal);
+    else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });
     m.addEventListener('click', (e) => {
-      const t = e.target.closest('[data-a]'); if (!t) return;
+      const t = e.target.closest('[data-a]'); if (!t || t.dataset.a === 'proj') { closeMenu(); return; }
       closeMenu();
       if (t.dataset.a === 'tpl') $('openGallery').click();
-      if (t.dataset.a === 'me') { const A = ACC(); if (A && A.openSheet) A.openSheet('me', SRC); else location.href = '/account/?src=rili&next=%2Frili%2F'; }
+      if (t.dataset.a === 'name') editName();
+      if (t.dataset.a === 'pw') changePassword();
       if (t.dataset.a === 'out') logout();
     });
+  }
+  const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  /** 修改称呼：只改称呼，其余资料原样保留 */
+  function editName() {
+    const A = ACC(); if (!A || !ME) return;
+    modal('修改称呼', `<label class="field"><span>称呼</span><input type="text" id="fName" maxlength="40" value="${esc(ME.name || '')}" placeholder="例如：小王、王女士"></label><p class="form-err" id="fErr"></p>`,
+      [['取消', 'ghost', closeModal], ['保存', 'primary', async (e) => {
+        const name = $('fName').value.trim(); if (!name) { $('fErr').textContent = '请填一个称呼'; return; }
+        e.target.disabled = true;
+        const j = await A.api('me', { name, wechat: ME.wechat || '', company: ME.company || '' });
+        e.target.disabled = false;
+        if (j._code !== 200) { $('fErr').textContent = j.error || '没保存成功，请再试一次'; return; }
+        ME = j.user; A.reset(ME); closeModal(); renderAcct(); toast('称呼已更新');
+      }]]);
+    setTimeout(() => { const i = $('fName'); if (i) { i.focus(); i.select(); } }, 50);
+  }
+  /** 修改密码：改好后其他设备上的登录会退出，这台设备保持登录 */
+  function changePassword() {
+    const A = ACC(); if (!A || !ME) return;
+    const old = ME.has_pw !== false;
+    modal('修改密码', `${old ? '<label class="field"><span>原密码</span><input type="password" id="fOld" autocomplete="current-password"></label>' : ''}
+      <label class="field"><span>新密码（至少 8 位）</span><input type="password" id="fNew" autocomplete="new-password" minlength="8"></label>
+      <label class="field"><span>再输一次新密码</span><input type="password" id="fNew2" autocomplete="new-password" minlength="8"></label>
+      <p class="hint">改好后，其他设备上的登录会退出，这台设备保持登录。忘记原密码，可以退出后在登录页点「忘记密码」。</p><p class="form-err" id="fErr"></p>`,
+      [['取消', 'ghost', closeModal], ['保存新密码', 'primary', async (e) => {
+        const pw = $('fNew').value, pw2 = $('fNew2').value;
+        if (pw.length < 8) { $('fErr').textContent = '新密码至少 8 位'; return; }
+        if (pw !== pw2) { $('fErr').textContent = '两次输入的新密码不一样'; return; }
+        e.target.disabled = true;
+        const j = await A.api('password', { old: old ? $('fOld').value : '', pw });
+        e.target.disabled = false;
+        if (j._code !== 200) { $('fErr').textContent = j.error || '没改成功，请再试一次'; return; }
+        closeModal(); toast('密码已修改');
+      }]]);
+    setTimeout(() => { const i = $(old ? 'fOld' : 'fNew'); if (i) i.focus(); }, 50);
   }
   function closeMenu() { const m = $('acctMenu'); if (m) m.remove(); const b = $('whoBtn'); if (b) b.setAttribute('aria-expanded', 'false'); }
   document.addEventListener('click', (e) => { if (!e.target.closest('#acctMenu')) closeMenu(); });

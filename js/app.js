@@ -135,8 +135,8 @@
     const sz = $('sizes');
     for (const [k, p] of Object.entries(L.PAPERS)) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
-      const sc = 46 / Math.max(p.w, p.h);
-      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><b>${p.name}</b><small>${p.w / 10}×${p.h / 10} 厘米</small>`;
+      const sc = 40 / Math.max(p.w, p.h);
+      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span><b>${p.name}</b><small>${p.w / 10}×${p.h / 10} 厘米</small></span>`;
       b.title = p.note; sz.appendChild(b);
     }
     sz.addEventListener('click', (e) => {
@@ -197,6 +197,11 @@
       if (e.key === 'ArrowLeft') goPage(state.page - 1);
       if (e.key === 'ArrowRight') goPage(state.page + 1);
       if (e.key === 'Escape') hidePop();
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && $('viewer').hidden && !document.body.classList.contains('guest')) {
+        if (e.key === '+' || e.key === '=') stepView(1);
+        else if (e.key === '-' || e.key === '_') stepView(-1);
+        else if (e.key === '0') setView(1);
+      }
     });
     $('film').addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) goPage(+t.dataset.i); });
 
@@ -259,9 +264,70 @@
     const mobile = window.innerWidth <= 900;
     // 手机：画布高度随页面比例收放，不留大片空白
     const ah = mobile ? Math.min(window.innerHeight * 0.66, aw * th / tw) : cv.clientHeight - padV;
-    const w = Math.max(120, Math.min(aw, ah * tw / th));
-    cv.style.height = mobile ? Math.ceil(w * th / tw + padV) + 'px' : '';
+    const w0 = Math.max(120, Math.min(aw, ah * tw / th));
+    cv.style.height = mobile ? Math.ceil(w0 * th / tw + padV) + 'px' : '';
+    const w = w0 * view; // 放大查看：只放大显示，台历本身不变
     page.style.width = w + 'px'; page.style.height = (w * th / tw) + 'px';
+    cv.classList.toggle('zoomed', view > 1);
+  }
+
+  /* ================= 画布缩放（查看细节） ================= */
+  const VMAX = 6; let view = 1; let vAnchor = null;
+  /** 缩放到 z 倍（1 = 整页），(cx, cy) 处的内容保持在原位不动 */
+  function setView(z, cx, cy) {
+    z = Math.min(VMAX, Math.max(1, z)); if (z < 1.03) z = 1;
+    const cv = $('canvas'); const page = cv.querySelector('.page');
+    if (!page) { view = z; syncViewZoom(); return; }
+    const cr = cv.getBoundingClientRect();
+    if (cx == null) { cx = cr.left + cr.width / 2; cy = cr.top + cr.height / 2; }
+    // 同一次捏合 / 滚动手势里锚点固定：页面还没超出画布时无法滚动，等超出后再把锚点拉回指针处
+    const r = page.getBoundingClientRect(); const t = performance.now();
+    if (!(vAnchor && t - vAnchor.t < 300 && Math.abs(vAnchor.cx - cx) < 4 && Math.abs(vAnchor.cy - cy) < 4)) vAnchor = { fx: (cx - r.left) / r.width, fy: (cy - r.top) / r.height, cx, cy };
+    vAnchor.t = t; const { fx, fy } = vAnchor;
+    view = z; fitMain(); hidePop();
+    const r2 = page.getBoundingClientRect();
+    cv.scrollLeft += r2.left + fx * r2.width - cx; cv.scrollTop += r2.top + fy * r2.height - cy;
+    syncViewZoom();
+  }
+  const VSTEPS = [1, 1.5, 2, 3, 4, 6];
+  const stepView = (dir) => setView(dir > 0 ? (VSTEPS.find((v) => v > view + 0.01) || VMAX) : ([...VSTEPS].reverse().find((v) => v < view - 0.01) || 1));
+  function syncViewZoom() {
+    $('vzVal').textContent = view === 1 ? '整页' : Math.round(view * 100) + '%';
+    $('vzVal').title = view === 1 ? '当前显示整页' : '点一下回到整页';
+    $('vzOut').disabled = view <= 1; $('vzIn').disabled = view >= VMAX;
+  }
+  function bindViewZoom() {
+    const cv = $('canvas');
+    $('vzIn').addEventListener('click', () => stepView(1));
+    $('vzOut').addEventListener('click', () => stepView(-1));
+    $('vzVal').addEventListener('click', () => setView(1));
+    // 触控板捏合 / Ctrl（⌘）+ 滚轮：以指针处为中心缩放
+    cv.addEventListener('wheel', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault(); e.stopImmediatePropagation();
+      setView(view * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
+    }, { passive: false });
+    // Safari 触控板捏合
+    let g0 = 1;
+    cv.addEventListener('gesturestart', (e) => { e.preventDefault(); g0 = view; });
+    cv.addEventListener('gesturechange', (e) => { e.preventDefault(); setView(g0 * e.scale, e.clientX, e.clientY); });
+    // 手机：双指捏合（不在照片上时；在照片上是缩放照片）
+    let tp = null;
+    const mid = (a, b) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
+    cv.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 2) { tp = null; return; }
+      const [a, b] = e.touches;
+      if ([a, b].some((t) => t.target.closest && t.target.closest('.img-hit'))) { tp = null; return; }
+      tp = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z: view };
+    }, { passive: true });
+    cv.addEventListener('touchmove', (e) => {
+      if (!tp || e.touches.length < 2) return;
+      e.preventDefault();
+      const [a, b] = e.touches;
+      setView(tp.z * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / Math.max(1, tp.d), ...mid(a, b));
+    }, { passive: false });
+    cv.addEventListener('touchend', (e) => { if (e.touches.length < 2) tp = null; }, { passive: true });
+    syncViewZoom();
   }
   window.addEventListener('resize', () => requestAnimationFrame(fitMain));
   let filmTimer = 0;
@@ -287,7 +353,7 @@
 
   function updateInfo() {
     const ps = pages(); const pg = curPage(); const P = L.PAPERS[state.paper];
-    $('stageTitle').textContent = `${state.year} 年${state.mode === 'set' ? '台历' : '年历'} · ${pg.label}　${P.name} ${P.w}×${P.h} 毫米`;
+    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? '台历' : '年历'} · ${pg.label}</b><small>${P.name} ${P.w}×${P.h} 毫米</small>`;
     $('prev').disabled = state.page <= 0; $('next').disabled = state.page >= ps.length - 1;
     $('imgControls').style.display = state.imgPos === 'none' ? 'none' : '';
     const rec = resolveImg(pg.key);
@@ -375,10 +441,10 @@
     };
     window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     cv.addEventListener('wheel', (e) => {
-      const hit = e.target.closest('.img-hit'); if (!hit) return;
+      const hit = e.target.closest('.img-hit'); if (!hit || view > 1) return;
       const rec = resolveImg(hit.dataset.imgkey); if (!rec) return;
       e.preventDefault();
-      rec.crop = { ...rec.crop, zoom: Math.min(5, Math.max(1, rec.crop.zoom * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0015)))) };
+      rec.crop = { ...rec.crop, zoom: Math.min(5, Math.max(1, rec.crop.zoom * Math.exp(-e.deltaY * 0.0015))) };
       const p = L.placeImage(frameOf(hit), rec, rec.crop); rec.crop = { zoom: p.zoom, cx: p.cx, cy: p.cy };
       updateImagesFor(rec); $('zoom').value = rec.crop.zoom; scheduleSaveImg(rec); scheduleFilm();
     }, { passive: false });
@@ -391,7 +457,7 @@
     // 手机左右滑动翻页（不在照片上时）
     let sw = null;
     cv.addEventListener('touchstart', (e) => { sw = e.target.closest('.img-hit') || e.touches.length > 1 ? null : { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, { passive: true });
-    cv.addEventListener('touchend', (e) => { if (!sw) return; const t = e.changedTouches[0]; const dx = t.clientX - sw.x, dy = t.clientY - sw.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goPage(state.page + (dx < 0 ? 1 : -1)); sw = null; }, { passive: true });
+    cv.addEventListener('touchend', (e) => { if (!sw || view > 1) { sw = null; return; } const t = e.changedTouches[0]; const dx = t.clientX - sw.x, dy = t.clientY - sw.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) goPage(state.page + (dx < 0 ? 1 : -1)); sw = null; }, { passive: true });
   }
 
   /* ================= 日期详情 ================= */
@@ -1081,7 +1147,7 @@
   async function boot() {
     buildControls();
     syncers.forEach((f) => f());
-    bindCanvas();
+    bindViewZoom(); bindCanvas();
     if (loggedIn()) renderAll(); else showGuest();
     $('lookup').value = `${state.year}-01-01`; $('lookupResult').innerHTML = dayDetailHtml(`${state.year}-01-01`);
     const recs = await DB.all();

@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=18">
+<link rel="stylesheet" href="css/app.css?v=19">
 </head>
 <body>
 <header class="topbar">
@@ -143,7 +143,7 @@
           <button class="btn small" id="useForAll">本页照片用于所有空白页</button>
           <button class="btn small ghost" id="imgRemove">移除本页照片</button>
         </div>
-        <p class="hint">在页面上直接拖动照片选取画面，滚轮或双指缩放。</p>
+        <p class="hint">在页面上直接拖动照片选取画面，也可以在照片上滚动滚轮缩放。要看清细节，可以用画布右下角的 ＋ 放大，或者用触控板 / 双指捏合放大。</p>
       </div>
     </section>
 
@@ -197,7 +197,14 @@
       <div class="title" id="stageTitle"></div>
       <button class="nav" id="next" aria-label="下一页">›</button>
     </div>
-    <div class="canvas" id="canvas"></div>
+    <div class="canvas-wrap">
+      <div class="canvas" id="canvas"></div>
+      <div class="viewzoom" id="viewZoom" role="group" aria-label="页面缩放">
+        <button type="button" id="vzOut" aria-label="缩小" title="缩小（−）"><svg viewBox="0 0 20 20"><path d="M5 10h10"/></svg></button>
+        <button type="button" class="zv" id="vzVal" title="点一下回到整页">整页</button>
+        <button type="button" id="vzIn" aria-label="放大" title="放大（＋）"><svg viewBox="0 0 20 20"><path d="M5 10h10M10 5v10"/></svg></button>
+      </div>
+    </div>
     <div class="preflight" id="preflight"></div>
     <div class="film" id="film"></div>
   </section>
@@ -226,17 +233,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=18"></script>
-<script src="js/data/holidays.js?v=18"></script>
-<script src="js/calendar-core.js?v=18"></script>
-<script src="js/layout.js?v=18"></script>
-<script src="js/export.js?v=18"></script>
-<script src="js/print.js?v=18"></script>
-<script src="js/art.js?v=18"></script>
-<script src="js/templates.js?v=18"></script>
+<script src="js/data/lunar-data.js?v=19"></script>
+<script src="js/data/holidays.js?v=19"></script>
+<script src="js/calendar-core.js?v=19"></script>
+<script src="js/layout.js?v=19"></script>
+<script src="js/export.js?v=19"></script>
+<script src="js/print.js?v=19"></script>
+<script src="js/art.js?v=19"></script>
+<script src="js/templates.js?v=19"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=18"></script>
-<script src="js/wechat-share.js?v=18"></script>
+<script src="js/app.js?v=19"></script>
+<script src="js/wechat-share.js?v=19"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

@@ -7,13 +7,13 @@
 <title>日历工房 · 做一本自己的台历 · UBAI 前线部署</title>
 <link rel="canonical" href="https://theubai.cn/rili/">
 <meta name="description" content="日历工房：在线制作台历、挂历。五款中式模板、五种常用尺寸，农历节气与放假安排准确，一键导出印刷厂直接能用的 CMYK 印刷文件。由 UBAI 构建部构建、UBAI 飞脚制作部设计。">
-<meta name="theme-color" content="#0e0f0d">
+<meta name="theme-color" content="#6a1424">
 <meta property="og:title" content="日历工房 · 做一本自己的台历">
 <meta property="og:image" content="https://theubai.cn/rili/img/samples/woman-blue.jpg">
 <link rel="preload" as="image" href="img/samples/woman-blue.jpg">
 <meta property="og:description" content="选尺寸、放照片，一键导出印厂可用的印刷文件。台历跟着账号走，换设备也能接着做。">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='3' width='26' height='26' rx='3' fill='%23B0372A'/%3E%3Ctext x='16' y='22.5' font-size='16' text-anchor='middle' fill='%23F8F4EB' font-family='serif'%3E历%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/app.css?v=11">
+<link rel="stylesheet" href="css/app.css?v=12">
 </head>
 <body>
 <header class="topbar">
@@ -55,6 +55,13 @@
     </div>
   </div>
 
+
+  <div class="gallery-head">
+    <h3>作品与模板</h3>
+    <p>点开任意一本，逐页翻看。<span class="guest-only">注册后可直接套用，再换成你自己的照片。</span><span class="member-only">点「用这个模板」即可套用，再换成你自己的照片。</span></p>
+  </div>
+  <div class="gallery" id="gallery"></div>
+
   <section class="band" aria-label="家私">
     <img src="img/samples/armchair-velvet.jpg" alt="" loading="lazy">
     <div class="band-text">
@@ -64,12 +71,6 @@
       <div class="hero-cta"><button class="btn big light" type="button" id="bandOpen">翻看「家私」台历</button><button class="btn big primary guest-only" type="button" data-auth="register">注册，做同款</button></div>
     </div>
   </section>
-
-  <div class="gallery-head">
-    <h3>作品与模板</h3>
-    <p>点开任意一本，逐页翻看。<span class="guest-only">注册后可直接套用，再换成你自己的照片。</span><span class="member-only">点「用这个模板」即可套用，再换成你自己的照片。</span></p>
-  </div>
-  <div class="gallery" id="gallery"></div>
 
   <div class="features">
     <div><b>历法准确</b><span>天文推算并与香港天文台历表逐日核对；2027 年放假调休依国务院通知标注。</span></div>
@@ -204,16 +205,16 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=11"></script>
-<script src="js/data/holidays.js?v=11"></script>
-<script src="js/calendar-core.js?v=11"></script>
-<script src="js/layout.js?v=11"></script>
-<script src="js/export.js?v=11"></script>
-<script src="js/print.js?v=11"></script>
-<script src="js/art.js?v=11"></script>
-<script src="js/templates.js?v=11"></script>
+<script src="js/data/lunar-data.js?v=12"></script>
+<script src="js/data/holidays.js?v=12"></script>
+<script src="js/calendar-core.js?v=12"></script>
+<script src="js/layout.js?v=12"></script>
+<script src="js/export.js?v=12"></script>
+<script src="js/print.js?v=12"></script>
+<script src="js/art.js?v=12"></script>
+<script src="js/templates.js?v=12"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=12"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

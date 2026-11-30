@@ -380,3 +380,34 @@ body.guest .showcase, body.show-gallery .showcase { display: block !important; }
 .sync.warn { color: #f3b0a8; } .sync.warn::before { background: #e5484d; }
 @keyframes pulse { 50% { opacity: .3; } }
 @media (max-width: 900px) { .sync { grid-column: 1 / -1; justify-content: flex-end; } }
+
+
+/* ================= 喜庆配色：深酒红 + 香槟金（替代黑色） =================
+ * 页头、首屏、页脚用 UBAI 酒红系的深色，不用黑；标题与强调用香槟金。部门标志在深酒红上原样显示。 */
+:root { --wine-1: #7b1a2c; --wine-2: #5e1222; --wine-3: #4a0d1a; --gold: #f1d29b; --gold-2: #d9a95c; --gold-grad: linear-gradient(100deg, #f6dfae, #e2b56a 60%, #c9954a); }
+.topbar { background: var(--wine-2); border-bottom-color: rgba(255,255,255,.08); }
+.brand p { color: rgba(246,236,230,.72); }
+.seal { background: var(--gold-grad); color: var(--wine-3); }
+.topbar .btn { color: #fbeee8; border-color: rgba(255,255,255,.22); }
+.topbar .btn:hover { border-color: rgba(255,255,255,.45); background: rgba(255,255,255,.06); }
+.topbar .btn.primary { background: var(--gold-grad); color: var(--wine-3); border-color: transparent; font-weight: 600; }
+.acct .who { border-color: rgba(255,255,255,.22); }
+.acct .av { background: var(--gold-grad); color: var(--wine-3); }
+.sync { color: rgba(246,236,230,.7); }
+.cobrand i { color: rgba(255,255,255,.4); }
+
+.hero { background: radial-gradient(ellipse 60% 80% at 78% 30%, rgba(214,74,96,.45), rgba(214,74,96,0) 70%), linear-gradient(135deg, var(--wine-1) 0%, var(--wine-2) 55%, var(--wine-3) 100%); }
+.hero::before { background: radial-gradient(closest-side, rgba(241,210,155,.16), rgba(241,210,155,0)); }
+.hero .eyebrow { color: var(--gold); }
+.hero h2 em { background: var(--gold-grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.hero .lead { color: rgba(250,236,230,.8); }
+.hero .btn.primary { background: var(--gold-grad); color: var(--wine-3); font-weight: 600; box-shadow: 0 10px 26px rgba(40,5,12,.35); }
+.hero .btn.ghost { color: #fbeee8; border-color: rgba(255,255,255,.32); }
+.hero .btn.ghost:hover { border-color: rgba(255,255,255,.6); background: rgba(255,255,255,.06); }
+.hero-photo { box-shadow: 0 30px 80px rgba(40,5,12,.5); }
+.by { color: rgba(246,236,230,.7); }
+
+.band { margin-top: 56px; }
+.credits.wide { background: linear-gradient(135deg, var(--wine-2), var(--wine-3)); color: rgba(246,236,230,.72); }
+.credits.wide a { color: #f6e6dc; border-bottom-color: rgba(255,255,255,.2); }
+.credits.wide .made-t { color: rgba(246,236,230,.72); }

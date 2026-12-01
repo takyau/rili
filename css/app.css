@@ -1114,3 +1114,8 @@ html, body { overflow-x: clip; }
 .credit-seg button.locked::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; vertical-align: 2px; border-radius: 50%; background: var(--gold-2); }
 #creditText { margin-top: 4px; }
 .acct-no { font-size: 1.15em; letter-spacing: .05em; color: var(--wine-1); }
+
+/* 两个部门标志用等高版：部门名与 UBAI 同高；两个标志里的 UBAI 也一样高（约 0.62 × --h） */
+.cobrand .lg-d img { height: calc(var(--h) * .66); }
+.cobrand .lg-f img { height: calc(var(--h) * .84); }
+.cobrand { gap: calc(var(--h) * .5); }

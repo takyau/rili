@@ -281,21 +281,27 @@ console.log(`\n左标题 / 落款检查 ${ltChecked} 页，问题 ${ltProblems.l
 for (const p of ltProblems.slice(0, 8)) console.log('   ', p);
 if (ltProblems.length) fail++;
 
-/* ---- 封面署名：默认印 UBAI；会员可不印或换成自己的；不越界 ---- */
-{ let n = 0; const bad = [];
-  for (const paper of papers) for (const imgPos of ['top', 'left', 'right', 'bottom', 'none']) for (const credit of [undefined, '', '某某印务 出品', '湛江星征程气体有限公司 · 敬赠']) for (const mode of ['set', 'yearOne']) {
-    const s = { ...base, paper, imgPos, year: 2027, mode };
-    const pg = mode === 'set' && !L.PAPERS[paper].fu ? { kind: 'cover', key: 'cover' } : { kind: 'year', key: 'year' };
-    const r = L.renderPage(s, pg, { image: fakeImg, collect: true, ...(credit === undefined ? {} : { credit }) }); n++;
-    const cr = r.report.texts.filter((x) => x.role === 'credit').map((x) => x.str);
-    const where = `${L.PAPERS[paper].name}|${imgPos}|${mode}|${JSON.stringify(credit)}`;
-    if (r.report.violations.length) bad.push(`${where} 越界 ${JSON.stringify(r.report.violations[0])}`);
-    if (credit === '' && cr.length) bad.push(`${where} 会员不印署名，却印了`);
-    if (credit === undefined && pg.kind === 'cover' && !cr.includes(L.CREDIT)) bad.push(`${where} 默认没印 UBAI 署名`);
-    if (credit && pg.kind === 'cover' && !cr.includes(credit)) bad.push(`${where} 没印自己的署名`);
-    if (cr.some((x) => x === L.CREDIT) && credit !== undefined) bad.push(`${where} 会员页面仍印 UBAI 署名`);
+/* ---- 署名：只在月历页（双面背面、封面不印）；会员可不印或换成自己的；不越界 ---- */
+{ let n = 0; const bad = []; const st = { 全称: 0, 简称: 0, 放不下: 0 };
+  for (const paper of papers) for (const imgPos of ['top', 'left', 'right', 'bottom', 'none']) for (const credit of [undefined, '', '某某印务 出品']) for (const variant of ['set', 'duplex', 'bimonth', 'yearOne', 'left']) for (const year of [2027, 2031]) {
+    const P = L.PAPERS[paper];
+    if (variant === 'duplex' && P.kind !== 'desk') continue;
+    if (variant === 'bimonth' && (P.kind !== 'wall' || P.fu)) continue;
+    const s = { ...base, paper, imgPos, year, mode: variant === 'yearOne' ? 'yearOne' : 'set', duplex: variant === 'duplex', bimonth: variant === 'bimonth', titlePos: variant === 'left' ? 'left' : 'top' };
+    const cx = credit === undefined ? {} : { credit };
+    for (const pg of L.pagesFor(s)) {
+      const r = L.renderPage(s, pg, { image: fakeImg, collect: true, ...cx }); n++;
+      const cr = r.report.texts.filter((x) => x.role === 'credit').map((x) => x.str);
+      const where = `${P.name}|${imgPos}|${variant}|${year}|${JSON.stringify(credit)}|${pg.label}`;
+      if (r.report.violations.length) bad.push(`${where} 越界 ${JSON.stringify(r.report.violations[0])}`);
+      if (cr.length > 1) bad.push(`${where} 一页出现两处署名`);
+      if ((pg.kind === 'cover' || (pg.back && pg.kind === 'month')) && cr.length) bad.push(`${where} 封面 / 背面不该有署名`);
+      if (credit === '' && cr.length) bad.push(`${where} 会员不印署名，却印了`);
+      if (credit && cr.some((x) => x !== credit)) bad.push(`${where} 会员页面仍印 UBAI 署名`);
+      if (credit === undefined && pg.kind === 'month' && !pg.back) { if (cr[0] === L.CREDIT) st.全称++; else if (cr.length) st.简称++; else st.放不下++; }
+    }
   }
-  console.log(`\n封面署名检查 ${n} 页，问题 ${bad.length} 处`); for (const p of bad.slice(0, 8)) console.log('   ', p); if (bad.length) fail++; }
+  console.log(`\n署名检查 ${n} 页，问题 ${bad.length} 处；月历页 ${JSON.stringify(st)}`); for (const p of bad.slice(0, 8)) console.log('   ', p); if (bad.length) fail++; }
 
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});

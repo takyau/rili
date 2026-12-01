@@ -208,7 +208,7 @@
       syncers.push(() => { if (document.activeElement !== $(id)) $(id).value = state[id]; });
     });
     syncers.push(() => { $('footField').hidden = state.mode !== 'set'; });
-    // 封面署名：免费用户点「不印 / 换成我的」弹出会员说明，不改设置
+    // 出品署名：免费用户点「不印 / 换成我的」弹出会员说明，不改设置
     $('creditMode').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.v !== 'ubai' && !isPro()) return proDialog();
@@ -223,7 +223,7 @@
       if (document.activeElement !== $('creditText')) $('creditText').value = state.credit.text;
       $('creditTag').textContent = pro ? `会员 · 至 ${PLAN.until}` : '会员功能';
       $('creditTag').classList.toggle('on', pro);
-      $('creditHint').textContent = mode === 'none' ? '封面和年历上不印署名' : mode === 'own' ? '印在封面右下角，和原来的署名同样大小' : '封面右下角一行小字：日历工房 · UBAI 构建部 × UBAI 飞脚制作部';
+      $('creditHint').textContent = mode === 'none' ? '月历页上不印署名' : mode === 'own' ? '印在每个月页底部左边，和图例同一行' : '每个月页底部左边一行小字：日历工房 · UBAI 构建部 × 飞脚制作部（封面不印）';
     });
     $('headerText').addEventListener('input', (e) => { state.headerText = e.target.value.replace(/[\r\n]/g, '').slice(0, 30); onChange('headerText'); });
     syncers.push(() => { if (document.activeElement !== $('headerText')) $('headerText').value = state.headerText; });
@@ -833,7 +833,7 @@
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     if (state.duplex && L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set') items.push(['ok', '双面台历：13 张 26 页，正面照片月历，背面大格子记事月历，最后一张背面是全年一览']);
     if (pages().some((p) => p.pair)) items.push(['ok', '7P 挂历：封面 + 6 张，每张两个月']);
-    if (isPro() && state.credit.mode !== 'ubai') items.push(['ok', state.credit.mode === 'own' && state.credit.text.trim() ? `封面署名：${state.credit.text.trim()}（会员）` : '封面不印署名（会员）']);
+    if (isPro() && state.credit.mode !== 'ubai') items.push(['ok', state.credit.mode === 'own' && state.credit.text.trim() ? `署名：${state.credit.text.trim()}（会员）` : '不印出品署名（会员）']);
     if (state.strip.on || L.PAPERS[state.paper].fu) {
       const P = L.PAPERS[state.paper];
       const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
@@ -1104,8 +1104,8 @@
    * 页头账号：点头像不离开日历，弹出小菜单——我的台历（同步状态）、账号资料（在本页盖一层账号页）、
    * UBAI 账号中心、退出登录（退出后回到日历首页）。
    */
-  /* ================= 会员：去掉 / 换掉封面署名 =================
-   * 名单在服务器（tools/member.sh 管理）；这里只查自己的。免费用户的封面和年历上印「日历工房 · UBAI 构建部 × UBAI 飞脚制作部」。 */
+  /* ================= 会员：去掉 / 换掉出品署名 =================
+   * 名单在服务器（tools/member.sh 管理）；这里只查自己的。免费用户的月历页底部印一行「日历工房 · UBAI 构建部 × 飞脚制作部」。 */
   let PLAN = { plan: 'free', until: null, uid: null };
   const isPro = () => loggedIn() && PLAN.plan === 'pro';
   async function loadPlan() {
@@ -1119,7 +1119,7 @@
   }
   function proDialog() {
     if (!loggedIn()) return modal('去掉署名是会员功能', '<p>先登录 UBAI 前线部署账号，再开通会员。</p>', [['以后再说', 'ghost', closeModal], ['登录', 'primary', () => { closeModal(); openAuth('login'); }]]);
-    modal('去掉署名是会员功能', `<p>开通会员后，封面和年历上可以<b>不印署名</b>，或换成<b>你自己的署名</b>（如「某某印务 出品」）。</p><p>开通请联系 UBAI，并告诉我们你的账号编号：<b class="acct-no">${PLAN.uid || '（正在查询）'}</b></p>`, [['知道了', 'primary', closeModal]]);
+    modal('去掉署名是会员功能', `<p>开通会员后，月历页上可以<b>不印署名</b>，或换成<b>你自己的署名</b>（如「某某印务 出品」）。</p><p>开通请联系 UBAI，并告诉我们你的账号编号：<b class="acct-no">${PLAN.uid || '（正在查询）'}</b></p>`, [['知道了', 'primary', closeModal]]);
   }
   function renderAcct() {
     const el = $('acct'); if (!el) return;

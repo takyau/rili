@@ -243,7 +243,9 @@
   /**
    * 出品署名（封面、年历海报）：一行小字，放在文字安全区之内、与正文拉开距离，不抢主体。
    */
-  const CREDIT = '日历工房 · UBAI 构建部 × UBAI 飞脚制作部';
+  // 出品署名：只印在月历页（图例那一行的左端，摆一整年都看得到），封面保持干净；年历海报只有一页，印在它的图例行
+  const CREDIT = '日历工房 · UBAI 构建部 × 飞脚制作部';
+  const CREDIT_SHORT = '日历工房 · UBAI';
   /** 署名文字：ctx.credit 未给 = UBAI 出品；'' = 不印（会员）；其他字符串 = 换成自己的署名（会员） */
   const creditOf = (ctx) => (ctx && typeof ctx.credit === 'string' ? ctx.credit.trim() : CREDIT);
   function drawCredit(B, x, base, size, anchor, bounds, text = CREDIT) {
@@ -591,7 +593,9 @@
     const weekSize = Math.min(pt(T.week) * up, cellW * 0.42);
     const weekRowH = weekSize * 2.6;
     const legendSize = pt(T.legend);
-    const legendH = hasRest ? legendSize * 2.8 : 0;
+    // 署名：单月页印在图例行左端；两月一页只印在第二个月；双面台历的背面不印（一张纸只露一次）
+    const credit = ctx.into ? (ctx.pairCredit || '') : ctx.noCredit ? '' : creditOf(ctx);
+    const legendH = hasRest || credit ? legendSize * 2.8 : 0;
     const meta = pt(T.meta) * up;
     const header = (s.headerText || '').trim();
     const logoRec = ctx.logo && ctx.logo();
@@ -801,12 +805,13 @@
     const gridBottom = gridTop + rows * cellH;
     if (s.grid !== 'none') B.raw(`<line x1="${f2(gx)}" y1="${f2(gridBottom)}" x2="${f2(gx + gw)}" y2="${f2(gridBottom)}" stroke="${th.rule}" stroke-width="${hair}"/>`);
 
-    // —— 图例 ——
-    if (monthHasRest) {
+    // —— 图例（右）与署名（左），同一行 ——
+    {
       const legendTop = gridTop + BASIS * cellH;
       const ly = legendTop + legendH * 0.66 + legendSize * 0.3;
       const lb = { x: gx, y: legendTop, w: gw, h: legendH + 0.5 };
       let x = cal.x + cal.w;
+      if (monthHasRest) {
       if (badgeMode === 'tint') {
         // 与格内底色 / 描边标记一致的图例
         const sw = legendSize * 1.1;
@@ -827,6 +832,13 @@
           x -= legendSize * 1.8;
         }
         if (x >= gx) parts.forEach(([px, str, col]) => B.text(px, ly, str, legendSize, { fill: col, bounds: lb, role: 'legend', minPt: T.legend }));
+      }
+      }
+      if (credit) {
+        const room = x - gx - legendSize * 2;
+        const str = [credit, credit === CREDIT ? CREDIT_SHORT : null].find((c) => c && emWidth(c) * legendSize <= room);
+        if (str) drawCredit(B, gx, ly, legendSize, 'start', lb, str);
+        else B.report.creditDropped = true;
       }
     }
 
@@ -868,7 +880,7 @@
     const s2 = { ...s, headerText: '', footL: '', footR: '', titlePos: 'top' };
     const one = (m, box, mtMode) => {
       const into = Builder(s, 'month', ctx.collect);
-      const rp = renderMonth(s2, m, { ...ctx, into, box, logo: null, mtMode, uid: `${uid}-${m}` });
+      const rp = renderMonth(s2, m, { ...ctx, into, box, logo: null, mtMode, uid: `${uid}-${m}`, pairCredit: m === month + 1 ? creditOf(ctx) : '' });
       return { into, rp };
     };
     const monthIn = (m, box) => {
@@ -891,6 +903,7 @@
       B.report.hiddenSub += rp.hiddenSub; B.report.shortened += rp.shortened;
       if (rp.subDropped) B.report.subDropped = true;
       if (rp.footCut) B.report.footCut = true;
+      if (rp.creditDropped) B.report.creditDropped = true;
     }
     const sz = best.L.map((x) => x.rp.sizes).sort((a, b) => a.datePt - b.datePt)[0];
     B.report.sizes = { ...sz, arrange: best.k };
@@ -1045,7 +1058,10 @@
       const hw = emWidth(header, 0.3) * meta;
       if (x - cal.x >= hw + legendSize * 2) B.text(cal.x, lyb, header, meta, { ls: 0.3, fill: th.sub, bounds: { ...lb, y: lb.y - 0.5, h: lb.h + 1 }, role: 'header', minPt: T.meta });
       else inlineOk = false;
-    } else if (creditOf(ctx) && x - cal.x > emWidth(creditOf(ctx)) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb, creditOf(ctx));
+    } else if (creditOf(ctx)) {
+      const c = creditOf(ctx), str = [c, c === CREDIT ? CREDIT_SHORT : null].find((v) => v && x - cal.x > emWidth(v) * legendSize + legendSize * 2);
+      if (str) drawCredit(B, cal.x, lyb, legendSize, 'start', lb, str);
+    }
     B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(wSize / PT), metaPt: f2(meta / PT), cols, cellW: f2(cw), cellH: f2(ch), minDate: T.date };
     if (!inlineOk) B.report.needHeaderAbove = true;
     return finish(B, s, W, H, bleed, R, ctx);
@@ -1097,7 +1113,7 @@
     let big = Math.min(cal.h * (R.img ? 0.5 : 0.32), cal.w * 0.96 / emWidth(yStr), 110);
     const line1 = `${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
     const line2 = C.yearCn(year) + '年';
-    const credit = creditOf(ctx);
+    const credit = ''; // 封面不印署名（署名在月历页），保持干净
     const cSize = pt(T.legend), cReserve = credit ? cSize * 3 : 0;
     const logoRec = ctx.logo && ctx.logo();
     let logoBox = logoRec ? logoFit(logoRec, (LOGO_H[tierFor(W, H).name] || 8) * 1.6, cal.w * 0.6) : null;
@@ -1144,7 +1160,7 @@
     // 双面台历的背面：不放照片，方格大格子方便记事；最后一张背面是全年一览
     if (page.back && !ctx.backDone) {
       const sb = { ...s, imgPos: 'none', imgFull: false, grid: page.kind === 'month' ? 'box' : s.grid, monthTexts: page.kind === 'month' ? s.monthTexts : s.monthTexts };
-      const r = renderPage(sb, { ...page, back: false }, { ...ctx, backDone: true, image: () => null });
+      const r = renderPage(sb, { ...page, back: false }, { ...ctx, backDone: true, noCredit: page.kind === 'month', image: () => null });
       r.report.back = true; return r;
     }
     // 全年一页：放了标志 → 先试标题行右侧；没放标志 → 保持原版式（页眉单独一行），放不下才改到右侧

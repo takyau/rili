@@ -19,7 +19,7 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 - Release it with `bash account/deploy/deploy.sh` (commit first). Release the homepage with `bash deploy/deploy.sh prod`.
 
 ## Membership
-- Paid feature so far: removing or replacing the cover/year-poster credit line 「日历工房 · UBAI 构建部 × UBAI 飞脚制作部」. Free users always get the UBAI credit.
+- Paid feature so far: removing or replacing the credit line 「日历工房 · UBAI 构建部 × 飞脚制作部」. It prints once per page, at the left end of the legend row on month pages (and the year poster); never on the cover or on duplex backs. Free users always get it.
 - Member list lives on the server at `/var/lib/rili/members.json`, managed with `sh tools/member.sh list | add <账号编号> <YYYY-MM-DD> <备注> | del <账号编号>`. Changes apply immediately, no restart.
 - Users see their 账号编号 in the dialog that opens when a free user taps 「不印 / 我的署名」.
 

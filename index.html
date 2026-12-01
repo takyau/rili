@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=58">
+<link rel="stylesheet" href="css/app.css?v=59">
 </head>
 <body>
 <header class="topbar">
@@ -31,7 +31,7 @@
     <a class="seal home-link" href="./" title="回到首页" aria-label="回到日历工房首页">历</a>
     <div>
       <h1><a class="home-link" href="./" title="回到首页">日历工房</a></h1>
-      <p><span class="slogan">做一本自己的台历 ·</span> <span class="cobrand" style="--h:17px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=58" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=58" alt="UBAI 飞脚制作部"></a></span></p>
+      <p><span class="slogan">做一本自己的台历 ·</span> <span class="cobrand" style="--h:17px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=59" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=59" alt="UBAI 飞脚制作部"></a></span></p>
     </div>
   </div>
   <div class="top-actions">
@@ -58,7 +58,7 @@
       <div class="hero-cta member-only">
         <button class="btn primary big" type="button" id="backToEditor">回到我的台历</button>
       </div>
-      <p class="by"><span class="cobrand" style="--h:26px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=58" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=58" alt="UBAI 飞脚制作部"></a></span></p>
+      <p class="by"><span class="cobrand" style="--h:26px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=59" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=59" alt="UBAI 飞脚制作部"></a></span></p>
     </div>
     <div class="hero-art" id="heroArt">
       <img class="hero-photo" src="img/samples/woman-blue.jpg" alt="" width="1350" height="900" fetchpriority="high">
@@ -93,7 +93,7 @@
     <button class="btn primary big" type="button" data-start>免费开始制作</button>
   </div>
   <footer class="credits wide">
-    <p class="made"><span class="made-t">日历工房 · 出品</span><span class="cobrand" style="--h:22px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=58" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=58" alt="UBAI 飞脚制作部"></a></span></p>
+    <p class="made"><span class="made-t">日历工房 · 出品</span><span class="cobrand" style="--h:22px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq-dark.svg?v=59" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=59" alt="UBAI 飞脚制作部"></a></span></p>
     <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
   </footer>
 </section>
@@ -201,17 +201,15 @@
         <summary><span>企业信息</span><em id="stripSt"></em></summary>
         <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>印企业信息<small id="stripHint">印在台历底座正面，内页保持干净</small></label>
         <div class="strip-body" id="stripBody" hidden>
-          <input type="text" id="stName" maxlength="24" placeholder="公司名称（印得最大）" aria-label="公司名称" autocomplete="organization">
-          <input type="text" id="stSlogan" maxlength="20" placeholder="宣传语（可不写）" aria-label="宣传语">
-          <input type="text" id="stPhone" maxlength="24" placeholder="电话，如：服务热线 0759-1234567" aria-label="电话" autocomplete="tel">
-          <input type="text" id="stAddr" maxlength="32" placeholder="地址" aria-label="地址" autocomplete="street-address">
+          <input type="text" id="stName" maxlength="14" placeholder="公司名称，最多 14 字" aria-label="公司名称" autocomplete="organization">
+          <input type="text" id="stSlogan" maxlength="12" placeholder="宣传语，可不写" aria-label="宣传语">
+          <input type="text" id="stPhone" maxlength="18" placeholder="电话" aria-label="电话" autocomplete="tel">
+          <input type="text" id="stAddr" maxlength="20" placeholder="地址，可不写" aria-label="地址" autocomplete="street-address">
           <div class="strip-colors" id="stStyle" role="group" aria-label="信息条颜色">
             <button type="button" data-v="wine" title="酒红"><i style="--c:#7B1A2C"></i></button>
-            <button type="button" data-v="red" title="中国红"><i style="--c:#B3202A"></i></button>
-            <button type="button" data-v="blue" title="商务蓝"><i style="--c:#1D3F7A"></i></button>
-            <button type="button" data-v="green" title="墨绿"><i style="--c:#1F5A47"></i></button>
-            <button type="button" data-v="gold" title="金棕"><i style="--c:#8C6229"></i></button>
-            <button type="button" data-v="light" title="浅色（不铺底色）"><i class="light"></i></button>
+            <button type="button" data-v="blue" title="黛蓝"><i style="--c:#22385A"></i></button>
+            <button type="button" data-v="green" title="墨绿"><i style="--c:#24493D"></i></button>
+            <button type="button" data-v="light" title="素白（不铺底色）"><i class="light"></i></button>
           </div>
           <div class="strip-row">
             <div class="logo-row qr-row">
@@ -291,7 +289,7 @@
     <button type="button" class="chip" id="v3dSpin">自动旋转</button>
     <button type="button" class="chip" id="v3dReset">摆正</button>
   </div>
-  <p class="v3d-mark"><span class="cobrand" style="--h:18px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq.svg?v=58" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=58" alt="UBAI 飞脚制作部"></a></span></p>
+  <p class="v3d-mark"><span class="cobrand" style="--h:18px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-eq.svg?v=59" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick-eq.png?v=59" alt="UBAI 飞脚制作部"></a></span></p>
 </div>
 
 <div class="modal" id="modal" hidden>
@@ -304,17 +302,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=58"></script>
-<script src="js/data/holidays.js?v=58"></script>
-<script src="js/calendar-core.js?v=58"></script>
-<script src="js/layout.js?v=58"></script>
-<script src="js/export.js?v=58"></script>
-<script src="js/print.js?v=58"></script>
-<script src="js/art.js?v=58"></script>
-<script src="js/templates.js?v=58"></script>
+<script src="js/data/lunar-data.js?v=59"></script>
+<script src="js/data/holidays.js?v=59"></script>
+<script src="js/calendar-core.js?v=59"></script>
+<script src="js/layout.js?v=59"></script>
+<script src="js/export.js?v=59"></script>
+<script src="js/print.js?v=59"></script>
+<script src="js/art.js?v=59"></script>
+<script src="js/templates.js?v=59"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=58"></script>
-<script src="js/wechat-share.js?v=58"></script>
+<script src="js/app.js?v=59"></script>
+<script src="js/wechat-share.js?v=59"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

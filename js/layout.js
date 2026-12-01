@@ -286,8 +286,11 @@
 
   /* ---------- 企业信息条：每页底部一条醒目的广告条（银行、保险等常见做法） ----------
    * 名称、宣传语、电话、地址、标志、二维码。正文区域整体让出信息条的高度，日历字号规则不变。 */
-  const STRIP_COLORS = { red: '#B3202A', wine: '#7B1A2C', blue: '#1D3F7A', green: '#1F5A47', gold: '#8C6229' };
-  const STRIP_NAME_GOLD = { red: 1, wine: 1 }; // 红底、酒红底：名称用金色
+  // 信息条只给 3 种底色 + 素白：酒红、黛蓝、墨绿（饱和的大红、土黄不提供，免得拉低质感）
+  const STRIP_COLORS = { wine: '#7B1A2C', blue: '#22385A', green: '#24493D' };
+  const STRIP_NAME_FG = { wine: '#F1D29B', blue: '#FFFFFF', green: '#F1E6C8' };
+  // 字数上限（编辑栏也按这个限制）：再多就只能缩成小字、挤成名片，宁可请客户用简称
+  const STRIP_MAX = { name: 14, slogan: 12, phone: 18, addr: 20 };
   function stripHeight(size, W, H) { return size === 'big' ? clamp(H * 0.17, 21, 95) : size === 'slim' ? clamp(H * 0.085, 11.5, 40) : clamp(H * 0.11, 15, 62); }
   /** 有信息条时，正文排版用的「页面高度」：正文底边离信息条留一点空 */
   function contentH(s, H, ctx) {
@@ -295,135 +298,96 @@
     const m = clamp(+s.margin || 10, 5, 40);
     return H - SH + m - clamp(SH * 0.2, 3.5, 9);
   }
+  /**
+   * 企业信息条（台历底座正面 / 挂历挂板 / 福牌下牌）。固定一套版式，不随内容「能塞多大就多大」：
+   *   [标志]  公司名称（大）          [二维码]
+   *           宣传语（小）
+   *           电话 · 地址（小）
+   * 比例全部按信息条高度 h 定：二维码约 0.66h（至少 16 毫米，扫得出），标志衬板约二维码的 0.72，
+   * 名称字号约 0.25h，小字取本档印刷下限。放不下时依次：名称缩小（不小于下限）→ 省略宣传语 → 省略地址。
+   */
   function drawStrip(B, s, W, H, bleed, ctx) {
     const st = s.strip || {}; const info = ctx.stripInfo; const h = info.h; const y0 = H - h;
     const th = B.theme; const T = info.tier || tierFor(W, H).month; const meta = pt(T.meta);
     const color = st.style === 'light' ? null : (STRIP_COLORS[st.style] || STRIP_COLORS.wine);
+    const key = STRIP_COLORS[st.style] ? st.style : 'wine';
     B.raw(`<rect x="${-bleed}" y="${f2(y0 - bleed)}" width="${f2(W + 2 * bleed)}" height="${f2(h + 2 * bleed)}" fill="${color || th.paper}"/>`);
-    if (!color) B.raw(`<rect x="1.5" y="${f2(y0 + 1.5)}" width="${f2(W - 3)}" height="${f2(h - 3)}" fill="none" stroke="${th.accent}" stroke-width="0.4"/>`);
-    const fgName = color ? (STRIP_NAME_GOLD[st.style] ? '#F6DCA0' : '#FFFFFF') : th.accent;
+    if (!color) B.raw(`<rect x="1.5" y="${f2(y0 + 1.5)}" width="${f2(W - 3)}" height="${f2(h - 3)}" fill="none" stroke="${th.accent}" stroke-width="0.3" opacity="0.7"/>`);
+    const fgName = color ? STRIP_NAME_FG[key] : th.accent;
     const fgText = color ? '#FFFFFF' : th.sub;
     const m = info.marginX || clamp(+s.margin || 10, 5, 40);
-    // 文字离裁切边至少 3.5 毫米；挂板顶部让出挂钩孔、底部让出装订孔
-    const topPad = Math.max(clamp(h * 0.16, 2.5, 8), info.topSafe || 0), botSafe = Math.max(clamp(h * 0.16, 3.5, 8), info.botSafe || 0);
-    const box = { x: m, y: y0 + topPad, w: W - 2 * m, h: h - topPad - botSafe };
-    const sb = { x: m - 0.05, y: y0 + Math.max(0.5, (info.topSafe || 0) - 0.5), w: W - 2 * m + 0.1, h: h - Math.max(0.5, (info.topSafe || 0) - 0.5) - Math.max(3, (info.botSafe || 0) - 0.5) }; // 文字的边界
-    const gap = clamp(h * 0.25, 3, 10);
+    const pad = clamp(h * 0.2, 4, 12);
+    const tp = Math.max(pad, info.topSafe || 0), bp = Math.max(pad, info.botSafe || 0);
+    const box = { x: m, y: y0 + tp, w: W - 2 * m, h: h - tp - bp };
+    const cy = box.y + box.h / 2;
+    const sb = { x: m - 0.05, y: y0 + Math.max(0.5, (info.topSafe || 0) - 0.5), w: W - 2 * m + 0.1, h: h - Math.max(0.5, (info.topSafe || 0) - 0.5) - Math.max(3, (info.botSafe || 0) - 0.5) };
+    const gap = clamp(h * 0.3, 4, 14);
     const name = String(st.name || '').trim(), slogan0 = String(st.slogan || '').trim();
     const phone = String(st.phone || '').trim(), addr0 = String(st.addr || '').trim();
     const logo = info.logo && info.logo(), qr = info.qr && info.qr();
-    const plate = (x, y, w, hh) => { if (color) B.raw(`<rect x="${f2(x - 1)}" y="${f2(y - 1)}" width="${f2(w + 2)}" height="${f2(hh + 2)}" rx="1.2" fill="#FFFFFF"/>`); };
-    const cs = meta, nsMin = meta * 1.2, LS = 0.06;
+    const plate = (x, y, w, hh, r) => { if (color) B.raw(`<rect x="${f2(x)}" y="${f2(y)}" width="${f2(w)}" height="${f2(hh)}" rx="${f2(r)}" fill="#FFFFFF"/>`); };
+    // —— 二维码（右）：边长约 0.66h，至少 16 毫米；挂板 / 福牌在两个安全区之间 ——
+    // 二维码可以比文字区高：台历底座上下各留 2.5 毫米；挂板顶部离挂钩 3 毫米、底部让出装订孔；福牌下牌上下各留安全区的七成
+    const qTop = y0 + (info.kind === 'board' ? 3 : Math.max(2.5, tp * 0.7)), qBot = H - Math.max(2.5, info.botSafe || 0);
+    const q = Math.min(Math.max(16, h * 0.66), (qBot - qTop) / 1.12, W * 0.22, 40);
     let right = W - m;
-    // 二维码：靠右，尽量大（距离裁切边至少 2.5 毫米）
     if (qr) {
-      // 二维码在右侧，避开的只有中央的挂钩孔和底部装订孔
-      const qTop = y0 + (info.kind === 'board' ? 3 : Math.max(2, topPad * 0.7)), qBot = H - Math.max(2.5, info.botSafe || 0);
-      const q = Math.max(6, Math.min(qBot - qTop, W * 0.3));
-      const qy = qTop + (qBot - qTop - q) / 2; plate(right - q, qy, q, q);
+      const qp = q * 0.06, qy = qTop + (qBot - qTop - q) / 2;
+      plate(right - q - qp, qy - qp, q + 2 * qp, q + 2 * qp, q * 0.05);
       B.raw(`<image class="qr" href="${esc(ctx.preview ? qr.previewUrl : (qr.exportUrl || qr.previewUrl))}" x="${f2(right - q)}" y="${f2(qy)}" width="${f2(q)}" height="${f2(q)}" preserveAspectRatio="xMidYMid meet"/>`);
       B.report.qr = { x: f2(right - q), y: f2(qy), w: f2(q), h: f2(q) };
-      right -= q + gap;
+      right -= q + qp + gap;
     }
-    // 标志：靠左，白底衬托（色带上）。放不下文字时先把标志缩小
-    const logoBoxes = logo ? [W * 0.22, W * 0.14, W * 0.09].map((cap) => logoFit(logo, box.h, cap)).filter(Boolean) : [null];
-    let lb = logoBoxes[0], left = m + (lb ? lb.w + gap * 0.8 : 0), avail = right - left;
-    const drawLogoNow = () => {
-      if (!lb) return;
-      const ly = box.y + (box.h - lb.h) / 2; plate(m, ly, lb.w, lb.h);
-      drawLogo(B, logo, ctx, m, ly, lb); B.report.logo.inStrip = true;
-    };
+    // —— 标志（左）：白色衬板高约二维码的 0.72，标志在衬板里留 14% 边 ——
+    let left = m;
+    const plateH = Math.min(q * 0.72, box.h + pad * 0.9);
+    const lp = plateH * 0.14;
+    const lb = logo ? logoFit(logo, plateH - 2 * lp, W * 0.2) : null;
+    if (lb) {
+      const pw = lb.w + 2 * lp, py = cy - plateH / 2;
+      plate(m, py, pw, plateH, plateH * 0.08);
+      drawLogo(B, logo, ctx, m + lp, cy - lb.h / 2, lb); B.report.logo.inStrip = true;
+      left = m + pw + gap;
+    }
+    const avail = right - left;
     if (!name && !slogan0 && !phone && !addr0) {
-      drawLogoNow();
-      if (ctx.preview && !logo && !qr) B.text(W / 2, box.y + box.h / 2 + meta * 0.35, '企业信息条：在左侧填写公司名称、电话、地址', meta, { anchor: 'middle', fill: fgText, opacity: 0.7 });
+      if (ctx.preview && !logo && !qr) B.text(W / 2, cy + meta * 0.35, '企业信息：在左侧填写公司名称、电话', meta, { anchor: 'middle', fill: fgText, opacity: 0.7 });
       return;
     }
-    const nw = (ns) => emWidth(name, LS) * ns;
-    const SEP = '　';
-    /* 候选排法（都放得下时，选公司名称最大的那一种）：
-     *   A  一行：名称 / 宣传语（左）+ 电话 / 地址（右，上下两行）
-     *   B1 两行：名称 + 宣传语（上）、电话　地址（下）
-     *   B2 两行：名称（上，独占一行）、宣传语　电话　地址（下）
-     *   B3 三行：名称、宣传语、电话　地址
-     *   放不下时才省略：先省略宣传语，再省略地址 */
-    const planFor = (avail) => {
-      const plans = [];
-      // 名称字身高约 1 个字号；最大不超过信息条内高的 70%，免得只填名称时大得出格
-      const fitNs = (maxH, maxW) => name ? Math.min(maxH / 0.88, maxW / Math.max(1, emWidth(name, LS)), box.h * 0.7) : 0;
-      // 名称下面跟 n 行小字时，名称字号最大可以是多少（名称字身 ns × 1.0，行距 1.5）
-      const nsUnder = (n) => (n ? box.h - (cs * 0.5 + cs + (n - 1) * cs * 1.5) : box.h) * 0.88;
-      const okNs = (ns) => !name || ns >= nsMin - 1e-6;
-      for (const [slogan, addr, dropped] of [[slogan0, addr0, 0], ['', addr0, 1], ['', '', 2]]) {
-        if (dropped && !(dropped === 1 ? slogan0 : addr0)) continue;
-        const contact = [phone, addr].filter(Boolean);
-        // A
-        {
-          const cw = contact.length ? Math.max(...contact.map((l) => emWidth(l) * cs)) : 0;
-          const cH = contact.length ? cs + (contact.length - 1) * cs * 1.45 : 0;
-          const a2 = avail - (cw ? cw + gap : 0);
-          const ns = fitNs(Math.min(box.h * 0.78, slogan && name ? nsUnder(1) : box.h), a2);
-          plans.push({ kind: 'A', dropped, slogan, addr, ns, cw, cH, ok: a2 > 0 && cH <= box.h + 0.01 && okNs(ns) && (!slogan || emWidth(slogan) * cs <= a2) });
-        }
-        const joined = (arr) => arr.filter(Boolean).join(SEP);
-        // B1：名称 + 宣传语同一行
-        {
-          const row2 = joined(contact); const r2H = row2 ? cs * 1.55 : 0;
-          const sW = slogan ? (name ? cs * 1.2 : 0) + emWidth(slogan) * cs : 0;
-          const ns = fitNs(Math.min(nsUnder(row2 ? 1 : 0), box.h * 0.62), avail - sW);
-          plans.push({ kind: 'B1', dropped, slogan, addr, ns, rows: [row2].filter(Boolean), inline: slogan, ok: okNs(ns) && avail - sW > 0 && (!row2 || emWidth(row2) * cs <= avail + 0.01) });
-        }
-        // B2：名称独占一行，宣传语并入第二行
-        {
-          const row2 = joined([slogan, ...contact]); const r2H = row2 ? cs * 1.55 : 0;
-          const ns = fitNs(nsUnder(row2 ? 1 : 0), avail);
-          plans.push({ kind: 'B2', dropped, slogan, addr, ns, rows: [row2].filter(Boolean), ok: okNs(ns) && (!row2 || emWidth(row2) * cs <= avail + 0.01) });
-        }
-        // B3：三行
-        if (slogan && contact.length) {
-          const row3 = joined(contact); const r2H = cs * 1.5 + cs * 1.55;
-          const ns = fitNs(nsUnder(2), avail);
-          plans.push({ kind: 'B3', dropped, slogan, addr, ns, rows: [slogan, row3], ok: okNs(ns) && emWidth(slogan) * cs <= avail + 0.01 && emWidth(row3) * cs <= avail + 0.01 });
-        }
-      }
-      return plans;
-    };
-    const best = (plans) => { const ok = plans.filter((p) => p.ok); if (!ok.length) return null; const d = Math.min(...ok.map((p) => p.dropped)); return ok.filter((p) => p.dropped === d).sort((a, b) => b.ns - a.ns || (a.kind === 'A' ? -1 : 1))[0]; };
-    let plans = null, P0 = null;
-    for (const cand of logoBoxes) {
-      lb = cand; left = m + (lb ? lb.w + gap * 0.8 : 0); avail = right - left;
-      plans = planFor(avail); P0 = best(plans);
-      if (P0 && P0.dropped === 0) break;
-      if (P0 && cand === logoBoxes[logoBoxes.length - 1]) break;
+    // —— 文字 ——
+    const LS = 0.04, cs = meta, SEPS = '  ·  ';
+    const ns0 = h * 0.25, nsMin = Math.max(cs * 1.6, meta * 1.4);
+    const fitsW = (str) => emWidth(str) * cs <= avail + 0.01;
+    const plans = [];
+    for (const [slogan, addr, dropped] of [[slogan0, addr0, []], ['', addr0, ['宣传语']], [slogan0, '', ['地址']], ['', '', ['宣传语', '地址']]]) {
+      if (dropped.includes('宣传语') && !slogan0) continue;
+      if (dropped.includes('地址') && !addr0) continue;
+      const rows = [slogan, [phone, addr].filter(Boolean).join(SEPS)].filter(Boolean);
+      if (!rows.every(fitsW)) continue;
+      const small = rows.length ? cs * 0.75 + cs * 0.88 + (rows.length - 1) * cs * 1.6 : 0;
+      const nsH = name ? (box.h - small - (rows.length ? 0 : 0)) / (rows.length ? 1 : 0.88) : 0;
+      const ns = name ? Math.min(ns0, nsH, avail / Math.max(1, emWidth(name, LS))) : 0;
+      if (name && ns < nsMin - 1e-6) continue;
+      plans.push({ rows, ns, dropped });
     }
-    if (!P0) P0 = plans.filter((p) => p.kind === 'B2').pop() || plans[plans.length - 1]; // 实在放不下：只留名称和电话，宁可报越界也不重叠
-    drawLogoNow();
-    if (P0.ns && P0.ns < nsMin) P0.ns = nsMin; // 再小就不醒目了：宁可报越界，也不缩成小字
-    if (P0.slogan !== slogan0) B.report.stripDropped = (B.report.stripDropped || []).concat('宣传语');
-    if (P0.addr !== addr0) B.report.stripDropped = (B.report.stripDropped || []).concat('地址');
-    const nameOpt = () => ({ ls: LS, weight: 700, fill: fgName, bounds: sb, role: 'strip-name', minPt: T.meta });
-    const txt = (x, y, str, o = {}) => B.text(x, y, str, cs, { fill: fgText, opacity: color ? 0.92 : 0, bounds: sb, role: 'strip', minPt: T.meta, ...o });
-    if (P0.kind === 'A') {
-      const lines = [phone, P0.addr].filter(Boolean);
-      let by = box.y + (box.h - P0.cH) / 2 + cs * 0.88;
-      for (const l of lines) { txt(right, by, l, { anchor: 'end' }); by += cs * 1.45; }
-      const under = name ? P0.ns * 0.12 + cs * 0.5 : 0; // 名称字身下沿到下一行字顶
-      const stackH = (name ? P0.ns * 0.88 : 0) + (P0.slogan ? under + cs : 0);
-      let y = box.y + (box.h - stackH) / 2;
-      if (name) { y += P0.ns * 0.88; B.text(left, y, name, P0.ns, nameOpt()); }
-      if (P0.slogan) { y += under + cs * 0.88; txt(left, y, P0.slogan); }
-    } else {
-      const rows = P0.rows;
-      const under = name ? P0.ns * 0.12 + cs * 0.5 : 0;
-      const total = (name ? P0.ns * 0.88 : 0) + (rows.length ? under + cs + (rows.length - 1) * cs * 1.5 : 0);
-      let y = box.y + (box.h - total) / 2;
-      if (name) {
-        y += P0.ns * 0.88; const r = B.text(left, y, name, P0.ns, nameOpt());
-        if (P0.inline) txt(left + r.w + cs * 1.2, y, P0.inline);
-      } else if (P0.inline) { y += cs * 0.88; txt(left, y, P0.inline); }
-      rows.forEach((row, i) => { y += i === 0 ? (name ? under + cs * 0.88 : cs * 0.88) : cs * 1.5; txt(left, y, row); });
+    let P0 = plans[0];
+    if (!P0) { // 名称太长：只留名称 + 电话，名称缩到本档下限为止，并提示用简称
+      const rows = phone && fitsW(phone) ? [phone] : [];
+      P0 = { rows, ns: Math.max(meta, Math.min(avail / Math.max(1, emWidth(name, 0)), ns0)), dropped: [slogan0 && '宣传语', addr0 && '地址', phone && !rows.length && '电话'].filter(Boolean), tight: true };
+      if (name && emWidth(name) * P0.ns > avail) B.report.stripNameLong = true;
     }
+    if (P0.dropped.length) B.report.stripDropped = P0.dropped;
+    const ls = P0.tight ? 0 : LS;
+    const under = name && P0.rows.length ? P0.ns * 0.12 + cs * 0.75 : 0;
+    const total = (name ? P0.ns * 0.88 : 0) + (P0.rows.length ? under + cs * 0.88 + (P0.rows.length - 1) * cs * 1.6 : 0) + (name ? 0 : -0);
+    let y = cy - total / 2;
+    if (name) { y += P0.ns * 0.88; B.text(left, y, name, P0.ns, { ls, weight: 600, fill: fgName, bounds: sb, role: 'strip-name', minPt: T.meta }); }
+    P0.rows.forEach((row, i) => {
+      y += i === 0 ? (name ? under + cs * 0.88 : cs * 0.88) : cs * 1.6;
+      B.text(left, y, row, cs, { fill: fgText, opacity: color ? 0.86 : 0, bounds: sb, role: 'strip', minPt: T.meta });
+    });
     if (name) B.report.stripName = { pt: f2(P0.ns / PT) };
-    B.report.stripLayout = P0.kind + (P0.dropped ? '-' : '');
+    B.report.stripLayout = `${(name ? 1 : 0) + P0.rows.length}行`;
   }
 
   /**
@@ -1240,5 +1204,5 @@
   }
 
 
-  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight, stripPiece, renderStripPiece, piecesFor, renderPiece, FU };
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, STRIP_MAX, stripHeight, stripPiece, renderStripPiece, piecesFor, renderPiece, FU };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -59,7 +59,7 @@
     if (LEGACY.test(s.headerText)) s.headerText = '';
     // 企业信息条
     const sp = s.strip && typeof s.strip === 'object' ? s.strip : {};
-    s.strip = { on: !!sp.on, size: pick(sp.size, ['std', 'big'], 'std'), style: pick(sp.style, ['red', 'wine', 'blue', 'green', 'gold', 'light'], 'wine'),
+    s.strip = { on: !!sp.on, size: pick(sp.size, ['std', 'big'], 'std'), style: pick(sp.style, ['wine', 'blue', 'green', 'light'], 'wine'), // 旧的大红、土黄已不提供，统一改成酒红
       name: cleanText(sp.name, 24), slogan: cleanText(sp.slogan, 20), phone: cleanText(sp.phone, 24), addr: cleanText(sp.addr, 32) };
     // 每月文字：[主题（≤8 字）, 一句话（≤24 字）] × 12
     const mt = Array.isArray(s.monthTexts) ? s.monthTexts : [];
@@ -250,7 +250,7 @@
     // 企业信息条
     const setStrip = (patch) => { state.strip = { ...state.strip, ...patch }; onChange('strip'); };
     $('stripOn').addEventListener('change', (e) => { setStrip({ on: e.target.checked }); if (e.target.checked) setTimeout(() => $('stName').focus(), 50); });
-    [['stName', 'name', 24], ['stSlogan', 'slogan', 20], ['stPhone', 'phone', 24], ['stAddr', 'addr', 32]].forEach(([id, k, n]) => $(id).addEventListener('input', (e) => setStrip({ [k]: cleanText(e.target.value, n) })));
+    [['stName', 'name', L.STRIP_MAX.name], ['stSlogan', 'slogan', L.STRIP_MAX.slogan], ['stPhone', 'phone', L.STRIP_MAX.phone], ['stAddr', 'addr', L.STRIP_MAX.addr]].forEach(([id, k, n]) => $(id).addEventListener('input', (e) => setStrip({ [k]: cleanText(e.target.value, n) })));
     $('stStyle').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStrip({ style: b.dataset.v }); });
     syncers.push(() => {
       const st = state.strip; $('stripOn').checked = st.on; $('stripBody').hidden = !st.on;
@@ -879,7 +879,8 @@
       for (const { def, r } of prs) {
         const rp = r.report;
         if (state.strip.on && (def.id === 'base' || def.id === 'board' || def.id === 'fuBottom')) items.push(['ok', `企业信息印在${def.id === 'base' ? '台历底座' : def.id === 'board' ? '挂历挂板' : '下牌广告位'}上，内页保持干净`]);
-        if (rp.stripDropped) items.push(['warn', `${def.name}放不下${rp.stripDropped.join('和')}，已省略；可以缩短文字`]);
+        if (rp.stripNameLong) items.push(['warn', `公司名称太长，${def.name}上只能缩成小字；请改用简称（最多 ${L.STRIP_MAX.name} 字）`]);
+        else if (rp.stripDropped) items.push(['warn', `${def.name}放不下${rp.stripDropped.join('和')}，已省略（版面要留白才好看）；可以缩短文字`]);
         if (rp.qr) items.push([rp.qr.w < 15 ? 'warn' : 'ok', `二维码约 ${Math.round(rp.qr.w)} 毫米${rp.qr.w < 15 ? '，偏小，扫码可能不灵' : '，扫码清楚'}`]);
       }
       if (state.strip.on && !state.strip.name && !state.strip.phone) items.push(['warn', '企业信息还没填公司名称和电话']);

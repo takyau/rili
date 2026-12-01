@@ -458,7 +458,6 @@
       const pr = L.renderStripPiece(state, { preview: true, trimView: true, logo: logoRec, qr: qrRec });
       pieceReport = pr;
       const pd = document.createElement('div'); pd.className = 'piece ' + pr.piece.kind; pd.innerHTML = pr.svg;
-      pd.title = pr.piece.kind === 'base' ? '台历底座（不翻页）' : '挂历挂板（不翻页）';
       if (pr.piece.kind === 'board') stack.prepend(pd); else stack.append(pd);
     }
     $('canvas').replaceChildren(stack);
@@ -571,7 +570,7 @@
       const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'f' + i });
       filmReports.push({ pg, r });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb' + (i === state.page ? ' on' : ''); b.dataset.i = i;
-      const h = 64, w = Math.round(h * r.size.tw / r.size.th);
+      const h = 50, w = Math.round(h * r.size.tw / r.size.th);
       const missing = state.imgPos !== 'none' && !resolveImg(pg.key);
       b.innerHTML = `<div class="tp" style="width:${w}px;height:${h}px">${r.svg}</div><span>${pg.label}${missing ? '<i class="dot" title="还没有照片"></i>' : ''}</span>`;
       frag.appendChild(b);
@@ -630,8 +629,19 @@
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
     items.push(['tip', '点日历上任意一天，查看农历和放假安排']);
-    $('preflight').innerHTML = items.map(([c, t]) => `<span class="${c}">${t}</span>`).join('');
+    // 平时只显示一个小徽章；点开才看完整清单（浮在预览上方，不挤占画面）
+    const warns = items.filter(([c]) => c === 'warn').length;
+    const ORDER = { warn: 0, ok: 1, '': 2, tip: 3 }; // 需要注意的排最前
+    $('preflight').innerHTML = `<button type="button" class="pf-chip ${warns ? 'warn' : 'ok'}" aria-expanded="${pfOpen}">${warns ? `${warns} 项需要注意` : '印前检查通过'}<i aria-hidden="true"></i></button>
+      <div class="pf-card"${pfOpen ? '' : ' hidden'}>${[...items].sort((a, b) => ORDER[a[0]] - ORDER[b[0]]).map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}</div>`;
   }
+
+  // 印前检查：点徽章展开 / 收起，点别处或 Esc 收起
+  let pfOpen = false;
+  const setPf = (on) => { pfOpen = on; const c = $('preflight').querySelector('.pf-card'), b = $('preflight').querySelector('.pf-chip'); if (c) c.hidden = !on; if (b) b.setAttribute('aria-expanded', String(on)); };
+  $('preflight').addEventListener('click', (e) => { if (e.target.closest('.pf-chip')) setPf(!pfOpen); });
+  document.addEventListener('pointerdown', (e) => { if (pfOpen && !e.target.closest('#preflight')) setPf(false); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pfOpen) setPf(false); });
 
   /* ================= 照片拖动 / 缩放 ================= */
   function frameOf(hit) { const [x, y, w, h] = hit.dataset.frame.split(',').map(Number); return { x, y, w, h }; }

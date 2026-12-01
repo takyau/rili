@@ -955,7 +955,7 @@
     try { if (A) { if (A.forget) A.forget(); await A.api('logout', {}); A.reset(null); } else await fetch('/account/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ignore */ }
     if (!sync.dirty) await clearLocal(); else { syncUid = null; setSyncState(''); }
     ME = null; closeModal(); showGuest(); window.scrollTo(0, 0);
-    toast('已退出登录。台历保存在你的账号里，换任何设备登录都能接着做');
+    toast('已退出登录');
   }
 
   /** 在本页盖一层账号页（和 theubai.cn 其他页面一致）；账号脚本没加载到时直接跳转账号页，登好再回来 */
@@ -979,8 +979,7 @@
   });
   const GATE = { press: '导出印刷文件', image: '保存图片', home: '打印' };
   function gateDialog(kind) {
-    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>免费注册 <b>UBAI 前线部署账号</b>，就能导出印刷文件、保存图片和打印。</p>
-      <p class="hint">做好的台历会存进账号，换手机、换电脑都能接着做。</p>`,
+    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>免费注册 <b>UBAI 前线部署账号</b>，就能导出印刷文件、保存图片和打印。</p>`,
       [['登录', 'ghost', () => { pendingExport = kind; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingExport = kind; closeModal(); openAuth('register'); }]]);
   }
   const SHARE_URL = 'https://theubai.cn/rili/';
@@ -1312,7 +1311,7 @@
     if (loggedIn()) afterLogin();
     const q = new URLSearchParams(location.search);
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
-    if (q.get('out') === '1') toast('已退出登录。台历保存在你的账号里，换任何设备登录都能接着做');
+    if (q.get('out') === '1') toast('已退出登录');
     const ex = q.get('export');
     if (ex && GATE[ex]) { if (loggedIn()) setTimeout(() => runExport(ex), 600); else gateDialog(ex); }
     if (q.has('verified') || q.has('export') || q.has('out')) history.replaceState(null, '', location.pathname);

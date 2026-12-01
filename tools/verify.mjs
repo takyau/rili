@@ -81,6 +81,34 @@ for (const paper of papers) for (const orient of ['auto']) for (const imgPos of 
     }
   }
 }
+/* ---- 企业标志：各种形状的标志 × 所有纸张 × 配图位置，标志不得出安全区、不得压字，文字仍须达标 ---- */
+const LOGOS = { 横长: { w: 1600, h: 400 }, 方形: { w: 800, h: 800 }, 竖长: { w: 500, h: 900 } };
+let logoChecked = 0; const logoProblems = []; const headerDropped = [];
+for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) for (const imgFull of [false, true]) for (const mode of ['set', 'yearOne'])
+  for (const [shape, dim] of Object.entries(LOGOS)) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) {
+    const s = { ...base, paper, imgPos, imgFull, mode, year: 2027, headerText };
+    const lg = () => ({ ...dim, previewUrl: 'x', exportUrl: 'x' });
+    const pages = mode === 'yearOne' ? [{ kind: 'year' }] : [{ kind: 'cover' }, ...Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1 }))];
+    for (const pg of pages) {
+      const r = L.renderPage(s, pg, { image: fakeImg, logo: lg, collect: true });
+      logoChecked++;
+      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}|${shape}${headerText ? '+页眉' : ''}`;
+      if (r.report.violations.length) { logoProblems.push(`${where} 文字越界/过小：${r.report.violations[0].str}`); continue; }
+      const g = r.report.logo;
+      if (!g) { if (!r.report.logoDropped) logoProblems.push(`${where} 标志没有画出`); continue; }
+      if (r.report.headerDropped) headerDropped.push(where);
+      const R = r.regions; const e = 0.05;
+      if (g.x < R.m - e || g.y < R.top - e || g.x + g.w > r.size.w - R.m + e || g.y + g.h > r.size.h - R.m + e) logoProblems.push(`${where} 标志超出安全区`);
+      const hit = r.report.texts.find((t) => t.x < g.x + g.w - e && t.x + t.w > g.x + e && t.y < g.y + g.h - e && t.y + t.h > g.y + e);
+      if (hit) logoProblems.push(`${where} 标志压到文字「${hit.str}」`);
+      if (R.img && g.x < R.img.x + R.img.w - e && g.x + g.w > R.img.x + e && g.y < R.img.y + R.img.h - e && g.y + g.h > R.img.y + e) logoProblems.push(`${where} 标志压到照片`);
+    }
+  }
+console.log(`\n企业标志检查 ${logoChecked} 页，问题 ${logoProblems.length} 处；放不下页眉文字而省略 ${headerDropped.length} 页（只允许小台历年历海报）`);
+if (headerDropped.some((w) => !w.startsWith('小台历'))) { fail++; console.log('    省略页眉的页面超出预期：', headerDropped.filter((w) => !w.startsWith('小台历')).slice(0, 5)); }
+for (const p of logoProblems.slice(0, 8)) console.log('   ', p);
+if (logoProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=21">
+<link rel="stylesheet" href="css/app.css?v=22">
 </head>
 <body>
 <header class="topbar">
@@ -44,7 +44,7 @@
   </div>
 </header>
 
-<!-- 未登录：作品展示（看网站、看台历）；一旦要用，先注册 -->
+<!-- 作品展示：首次来访看网站、看台历；不用注册就能开始做，导出时再注册 -->
 <section class="showcase" id="showcase" hidden>
   <div class="hero">
     <div class="hero-text">
@@ -52,7 +52,7 @@
       <h2>做一本<br><em>自己的台历。</em></h2>
       <p class="lead">选尺寸、放照片，导出印刷厂直接能用的文件。农历、节气、法定节日与放假安排准确到每一天，字号按纸张大小与阅读距离设定，排版清雅耐看。</p>
       <div class="hero-cta guest-only">
-        <button class="btn primary big" type="button" data-auth="register">免费注册，开始制作</button>
+        <button class="btn primary big" type="button" data-start>免费开始制作</button>
         <button class="btn big ghost" type="button" data-auth="login">已有账号，登录</button>
       </div>
       <div class="hero-cta member-only">
@@ -68,7 +68,7 @@
 
   <div class="gallery-head">
     <h3>作品与模板</h3>
-    <p>点开任意一本，逐页翻看。<span class="guest-only">注册后可直接套用，再换成你自己的照片。</span><span class="member-only">点「用这个模板」即可套用，再换成你自己的照片。</span></p>
+    <p>点开任意一本，逐页翻看。点「用这个模板」即可套用，再换成你自己的照片。</p>
   </div>
   <div class="gallery" id="gallery"></div>
 
@@ -78,7 +78,7 @@
       <p class="eyebrow">主打 · 家私</p>
       <h3>把喜欢的物件，<br>印进每一个月。</h3>
       <p>一把椅子、一张沙发，就是一年里最耐看的风景。「家私」台历竖版，宣纸配色，十三页一气呵成。</p>
-      <div class="hero-cta"><button class="btn big light" type="button" id="bandOpen">翻看「家私」台历</button><button class="btn big primary guest-only" type="button" data-auth="register">注册，做同款</button></div>
+      <div class="hero-cta"><button class="btn big light" type="button" id="bandOpen">翻看「家私」台历</button><button class="btn big primary guest-only" type="button" id="bandUse">做同款</button></div>
     </div>
   </section>
 
@@ -89,8 +89,8 @@
     <div><b>跟着账号走</b><span>台历和照片保存在你的账号里，只有你自己能看到；换电脑、换手机登录都能接着做。</span></div>
   </div>
   <div class="final-cta guest-only">
-    <p>七款模板，五种常用尺寸，免费注册即可开始。</p>
-    <button class="btn primary big" type="button" data-auth="register">免费注册，开始制作</button>
+    <p>七款模板，五种常用尺寸，不用注册，打开就能做。</p>
+    <button class="btn primary big" type="button" data-start>免费开始制作</button>
   </div>
   <footer class="credits wide">
     <p class="made"><span class="made-t">日历工房 · 出品</span><span class="cobrand" style="--h:22px"><a class="lg-d" href="/deploy/" target="_blank" rel="noopener" title="UBAI 构建部"><img src="img/brand/ubai-deploy-dark.svg" alt="UBAI 构建部"></a><i aria-hidden="true">×</i><a class="lg-f" href="/flykick/" target="_blank" rel="noopener" title="UBAI 飞脚制作部"><img src="img/brand/ubai-flykick.png" alt="UBAI 飞脚制作部"></a></span></p>
@@ -154,6 +154,15 @@
         <div class="seg" id="font"><button data-v="song">宋体</button><button data-v="kai">楷体</button><button data-v="hei">黑体</button></div>
       </div>
       <label class="field"><span>封面与页眉文字（可不填）</span><input type="text" id="headerText" maxlength="30" placeholder="例如：家人的名字、公司名称、一句寄语"></label>
+      <div class="field logo-field"><span>企业标志（可不放）</span>
+        <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="logo-row">
+          <span class="logo-prev" id="logoPrev" hidden><img id="logoImg" alt="已上传的标志"></span>
+          <button class="btn" type="button" id="logoAdd">上传标志</button>
+          <button class="btn ghost" type="button" id="logoDel" hidden>移除</button>
+        </div>
+        <p class="hint">每一页都会放上标志，位置和大小按纸张自动安排。建议用透明底的 PNG 图片。</p>
+      </div>
     </section>
 
     <details class="more">
@@ -234,17 +243,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=21"></script>
-<script src="js/data/holidays.js?v=21"></script>
-<script src="js/calendar-core.js?v=21"></script>
-<script src="js/layout.js?v=21"></script>
-<script src="js/export.js?v=21"></script>
-<script src="js/print.js?v=21"></script>
-<script src="js/art.js?v=21"></script>
-<script src="js/templates.js?v=21"></script>
+<script src="js/data/lunar-data.js?v=22"></script>
+<script src="js/data/holidays.js?v=22"></script>
+<script src="js/calendar-core.js?v=22"></script>
+<script src="js/layout.js?v=22"></script>
+<script src="js/export.js?v=22"></script>
+<script src="js/print.js?v=22"></script>
+<script src="js/art.js?v=22"></script>
+<script src="js/templates.js?v=22"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=21"></script>
-<script src="js/wechat-share.js?v=21"></script>
+<script src="js/app.js?v=22"></script>
+<script src="js/wechat-share.js?v=22"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

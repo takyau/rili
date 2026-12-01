@@ -72,11 +72,11 @@
   }
 
   /* ------------------------------------------------------------------ */
-  function Builder(s, kind) {
+  function Builder(s, kind, collect) {
     const theme = THEMES[s.theme] || THEMES.xuan;
     const font = FONTS[s.font] || FONTS.song;
     const out = [];
-    const report = { kind, minPt: {}, violations: [], hiddenSub: 0, shortened: 0, droppedLines: [] };
+    const report = { kind, minPt: {}, violations: [], hiddenSub: 0, shortened: 0, droppedLines: [], texts: [] };
     const noteMin = (role, pt) => { report.minPt[role] = Math.min(report.minPt[role] ?? 99, f2(pt)); };
     /**
      * 写出一段文字并登记边界，用于测试中的溢出检查。
@@ -95,6 +95,7 @@
           report.violations.push({ str, role: o.role, box: [f2(x0), f2(top), f2(w), f2(bottom - top)], bounds: [f2(b.x), f2(b.y), f2(b.w), f2(b.h)] });
       }
       if (o.minPt && size / PT < o.minPt - 0.01) report.violations.push({ str, role: o.role, tooSmall: f2(size / PT) });
+      if (collect) report.texts.push({ str, x: x0, y: top, w, h: bottom - top });
       out.push(`<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(size)}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}`
         + ` font-family='${o.num ? font.num : font.cjk}'${o.weight ? ` font-weight="${o.weight}"` : ''}`
         + `${ls ? ` letter-spacing="${f2(ls * size)}"` : ''} fill="${o.fill || theme.ink}"${o.opacity ? ` opacity="${o.opacity}"` : ''}>${esc(str)}</text>`);
@@ -243,12 +244,43 @@
     return emWidth(CREDIT) * size;
   }
 
+  /**
+   * 企业标志：放在固定的「标志区」，高度按纸张档位设定（与字号体系同一套阅读距离），宽度不超过 maxW。
+   * 用正片叠底（multiply）：白底标志在浅色纸上不露白框。
+   */
+  const LOGO_H = { '小台历': 7, '台历 · A5': 8, 'A4 · 方形': 10, 'A3': 13, '挂历': 18, '大日历': 24 };
+  function logoFit(lg, maxH, maxW) {
+    if (!lg || !lg.w || !lg.h || maxH <= 0 || maxW <= 0) return null;
+    const k = Math.min(maxH / lg.h, maxW / lg.w);
+    return { w: lg.w * k, h: lg.h * k };
+  }
+  function drawLogo(B, lg, ctx, x, y, box) {
+    const href = ctx.preview ? lg.previewUrl : (lg.exportUrl || lg.previewUrl);
+    B.raw(`<image class="logo" href="${esc(href)}" x="${f2(x)}" y="${f2(y)}" width="${f2(box.w)}" height="${f2(box.h)}" preserveAspectRatio="xMidYMid meet" style="mix-blend-mode:multiply"/>`);
+    B.report.logo = { x: f2(x), y: f2(y), w: f2(box.w), h: f2(box.h), dpi: lg.w / (box.w / 25.4) };
+  }
+  /** 页眉行：左侧页眉文字，右侧企业标志；返回占用高度 */
+  function headerRow(B, s, ctx, cal, meta, minPt, lh) {
+    const header = (s.headerText || '').trim();
+    const lg = ctx.logo && ctx.logo();
+    const box = lg ? logoFit(lg, lh, cal.w * 0.38) : null;
+    if (!header && !box) return 0;
+    const h = Math.max(header ? meta * 2.8 : 0, box ? box.h + meta * 1.1 : 0);
+    if (box) drawLogo(B, lg, ctx, cal.x + cal.w - box.w, cal.y, box);
+    if (header) {
+      const w = box ? cal.w - box.w - meta * 1.5 : cal.w;
+      const y = box ? cal.y + Math.max(0, (box.h - meta * 1.2) / 2) : cal.y;
+      if (w > meta * 2) fitHeader(B, header, cal.x, y, w, meta, minPt);
+    }
+    return h;
+  }
+
   /* ------------------------------------------------------------------ */
   /** 单月页 */
   function renderMonth(s, month, ctx) {
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
-    const B = Builder(s, 'month');
+    const B = Builder(s, 'month', ctx.collect);
     const th = B.theme; const R = regions(s, W, H, bleed);
     const sc = clamp(+s.textScale || 1, 0.85, 1.3);
     const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
@@ -276,7 +308,10 @@
     const legendH = hasRest ? legendSize * 2.8 : 0;
     const meta = pt(T.meta) * up;
     const header = (s.headerText || '').trim();
-    const headerH = header ? meta * 2.8 : 0;
+    const logoRec = ctx.logo && ctx.logo();
+    const logoH = LOGO_H[tier.name] || 8;
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    const headerH = Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
     const stackH = (t1) => t1 * 1.42 + meta * 2.5;
     const needCell = pt(T.date[0]) * 0.74 + pt(T.sub[0]) * 1.45 + 2.4;
     const titleMin = pt(T.title) * 2.2;
@@ -334,7 +369,7 @@
 
     // —— 页眉 ——
     let y = cal.y;
-    if (header) { fitHeader(B, header, cal.x, y, cal.w, meta, T.meta); y += headerH; }
+    if (headerH) { headerRow(B, s, ctx, cal, meta, T.meta, logoH); y += headerH; }
     y += spare;
 
     // —— 标题：大号月份数字 + 右侧三行（月名 / 公历年 / 农历月份），底边对齐 ——
@@ -447,7 +482,7 @@
   function renderYear(s, ctx) {
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
-    const B = Builder(s, 'year');
+    const B = Builder(s, 'year', ctx.collect);
     const th = B.theme; const R = regions(s, W, H, bleed);
     const sc = clamp(+s.textScale || 1, 0.85, 1.3);
     const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
@@ -461,7 +496,12 @@
 
     const header = (s.headerText || '').trim();
     const meta = pt(T.meta);
-    const headerH = header ? meta * 2.8 : 0;
+    const logoRec = ctx.logo && ctx.logo();
+    const logoH = LOGO_H[tier.name] || 8;
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    // 标志与页眉文字优先放在标题行右侧（不占高度）；放不下时才单独占一行
+    const inline = (header || logoBox) && !ctx.headerAbove;
+    const headerH = inline ? 0 : Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
     const legendSize = pt(T.legend);
     const legendH = legendSize * 2.8;
     const mTitle = pt(T.mtitle);
@@ -494,15 +534,34 @@
 
     // —— 标题 ——
     let y = cal.y;
-    if (header) { fitHeader(B, header, cal.x, y, cal.w, meta, T.meta); y += headerH; }
+    if (headerH) { headerRow(B, s, ctx, cal, meta, T.meta, logoH); y += headerH; }
     const bb = y + blockH;
+    let inlineOk = true, hdrBottom = false;
     const nr = B.text(cal.x - titleNum * 0.03, bb, String(year), titleNum, { num: true, bounds: { x: cal.x - titleNum * 0.05, y: y - 0.1, w: cal.w, h: blockH + titleNum * 0.05 }, role: 'title' });
     const tx = nr.x0 + nr.w + titleNum * 0.28; const tAvail = cal.x + cal.w - tx;
     const tb = { x: tx, y: y - 0.2, w: tAvail, h: blockH + 0.4 };
     const l1 = C.yearCn(year) + '年', l2 = `农历${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
     const sTop = bb - stackH;
-    if (emWidth(l1, 0.12) * t1 <= tAvail) B.text(tx, sTop + t1 * 0.88, l1, t1, { ls: 0.12, weight: 600, bounds: tb, role: 'title' });
-    if (emWidth(l2) * meta <= tAvail) B.text(tx, sTop + t1 * 1.42 + meta * 0.88, l2, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+    const w1 = emWidth(l1, 0.12) * t1 <= tAvail ? emWidth(l1, 0.12) * t1 : 0, w2 = emWidth(l2) * meta <= tAvail ? emWidth(l2) * meta : 0;
+    if (w1) B.text(tx, sTop + t1 * 0.88, l1, t1, { ls: 0.12, weight: 600, bounds: tb, role: 'title' });
+    if (w2) B.text(tx, sTop + t1 * 1.42 + meta * 0.88, l2, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+    if (inline) {
+      // 右栏：标志在上、页眉文字在下，右对齐，底边与标题块对齐
+      const gap = meta * 2, right = cal.x + cal.w, left = tx + Math.max(w1, w2) + gap;
+      const room = right - left;
+      // 页眉文字在右栏放不下：挪到底部图例行左侧（见下方）
+      hdrBottom = !!header && emWidth(header, 0.3) * meta > room;
+      const hIn = header && !hdrBottom;
+      const hdrW = hIn ? emWidth(header, 0.3) * meta : 0;
+      const hdrH = hIn ? meta * 1.6 : 0;
+      const lb = logoBox ? logoFit(logoRec, Math.min(logoH, blockH - hdrH - (hIn ? meta * 0.5 : 0)), Math.min(room, cal.w * 0.38)) : null;
+      if ((logoBox || hIn) && room < meta * 4) inlineOk = false;
+      else if (logoBox && (!lb || lb.h < Math.min(logoH, 5))) inlineOk = false;
+      else {
+        if (lb) drawLogo(B, logoRec, ctx, right - lb.w, bb - hdrH - (hIn ? meta * 0.5 : 0) - lb.h, lb);
+        if (hIn) B.text(right, bb - meta * 0.12, header, meta, { anchor: 'end', ls: 0.3, fill: th.sub, bounds: { x: left, y: bb - hdrH - 0.2, w: room, h: hdrH + 0.4 }, role: 'header', minPt: T.meta });
+      }
+    }
 
     const { cols, rws, gx, mw, cw, titleH, weekH } = best;
     let { gy, mh, ch } = best;
@@ -561,8 +620,13 @@
         x -= legendSize * 1.8;
       }
     }
-    if (x - cal.x > emWidth(CREDIT) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb);
+    if (inline && hdrBottom && inlineOk) {
+      const hw = emWidth(header, 0.3) * meta;
+      if (x - cal.x >= hw + legendSize * 2) B.text(cal.x, lyb, header, meta, { ls: 0.3, fill: th.sub, bounds: { ...lb, y: lb.y - 0.5, h: lb.h + 1 }, role: 'header', minPt: T.meta });
+      else inlineOk = false;
+    } else if (x - cal.x > emWidth(CREDIT) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb);
     B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(wSize / PT), metaPt: f2(meta / PT), cols, cellW: f2(cw), cellH: f2(ch), minDate: T.date };
+    if (!inlineOk) B.report.needHeaderAbove = true;
     return finish(B, s, W, H, bleed, R, ctx);
   }
 
@@ -595,9 +659,10 @@
   function renderCover(s, ctx) {
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
-    const B = Builder(s, 'cover');
+    const B = Builder(s, 'cover', ctx.collect);
     const th = B.theme;
-    const s2 = s.imgPos && s.imgPos !== 'none' ? { ...s, imgRatio: Math.max(+s.imgRatio || 0.45, 0.62) } : s;
+    const cr = ctx.coverRatio != null ? ctx.coverRatio : Math.max(+s.imgRatio || 0.45, 0.62);
+    const s2 = s.imgPos && s.imgPos !== 'none' ? { ...s, imgRatio: cr } : s;
     const R = regions(s2, W, H, bleed);
     const T = tierFor(W, H).month;
     const year = s.year;
@@ -611,15 +676,25 @@
     const line1 = `${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
     const line2 = C.yearCn(year) + '年';
     const cSize = pt(T.legend), cReserve = cSize * 3;
+    const logoRec = ctx.logo && ctx.logo();
+    let logoBox = logoRec ? logoFit(logoRec, (LOGO_H[tierFor(W, H).name] || 8) * 1.6, cal.w * 0.6) : null;
+    let logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
     let t1, stack;
     for (let i = 0; i < 20; i++) {
       t1 = Math.max(pt(T.title), big * 0.2);
       while (emWidth(line1, 0.15) * t1 > cal.w && t1 > meta) t1 *= 0.94;
       stack = big * 0.74 + big * 0.24 + t1 + meta * 1.7 + (header ? meta * 2.6 : 0);
-      if (stack + cReserve <= cal.h || big < pt(T.title) * 2) break;
+      if (stack + cReserve + logoR <= cal.h || big < pt(T.title) * 2) break;
       big *= 0.92;
     }
-    const top = R.img ? cal.y + cal.h - cReserve - stack : cal.y + (cal.h - cReserve - stack) / 2;
+    if (logoBox && stack + cReserve + logoR > cal.h) { // 实在放不下：标志缩小，太小就不放封面
+      const room = cal.h - stack - cReserve - meta * 1.5;
+      logoBox = room >= 4 ? logoFit(logoRec, room, cal.w * 0.6) : null;
+      logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
+      if (!logoBox) B.report.logoDropped = true;
+    }
+    if (logoBox) drawLogo(B, logoRec, ctx, cal.x, cal.y, logoBox);
+    const top = R.img ? cal.y + cal.h - cReserve - stack : cal.y + logoR + (cal.h - logoR - cReserve - stack) / 2;
     const bx = { ...cal, x: cal.x - big * 0.06, y: cal.y - 0.2, w: cal.w + big * 0.06, h: cal.h + 0.4 };
     let y = top + big * 0.74;
     B.text(cal.x - big * 0.04, y, yStr, big, { num: true, bounds: bx, role: 'title' });
@@ -639,6 +714,26 @@
    * 收窄到 15% 仍不够则暂时隐藏配图——文字可读性优先于图片面积。
    */
   function renderPage(s, page, ctx = {}) {
+    // 全年一页：标志 / 页眉在标题行右侧放不下时，改为单独一行
+    if (page.kind === 'year' && !ctx.headerAbove && !ctx.noHeader) {
+      const r0 = renderYear(s, ctx);
+      if (r0.report.needHeaderAbove) {
+        const r1 = renderPage(s, page, { ...ctx, headerAbove: true });
+        if (!r1.report.violations.length && !r1.report.tooSmall && !r1.report.imageHidden) return r1;
+        // 实在放不下：省略页眉文字（字号下限优先），由印前检查提示
+        const r2 = renderPage({ ...s, headerText: '' }, page, { ...ctx, noHeader: true });
+        r2.report.headerDropped = true; return r2;
+      }
+    }
+    // 封面：文字放不下时，逐步缩小图片区（至少保留 30%）
+    if (page.kind === 'cover' && ctx.coverRatio == null && s.imgPos && s.imgPos !== 'none') {
+      let r0 = renderCover(s, ctx);
+      for (const cr of [0.56, 0.5, 0.45, 0.4, 0.35, 0.3]) {
+        if (!r0.report.violations.length) break;
+        r0 = renderCover(s, { ...ctx, coverRatio: Math.min(cr, Math.max(+s.imgRatio || 0.45, 0.62)) });
+      }
+      return r0;
+    }
     const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : renderMonth(st, page.month, ctx);
     const bad = (r) => r.report.sizes.datePt < r.report.sizes.minDate - 0.01 || r.report.subDropped || r.report.tooSmall;
     let r = run(s);

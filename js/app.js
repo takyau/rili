@@ -112,6 +112,9 @@
     delete images[key]; DB.del(key);
   }
   const resolveImg = (key) => images[key] || images.all || null;
+  /** 企业标志：单独一条记录（images.logo），不参与「通用照片」回退 */
+  const logoRec = () => images.logo || null;
+  const photoKeys = () => Object.keys(images).filter((k) => k !== 'logo');
 
   /* ================= 页面 ================= */
   const pages = () => L.pagesFor(state);
@@ -190,6 +193,21 @@
       images.all = rec; DB.put(rec); toast('已用于所有还没有照片的页面'); renderAll();
     });
 
+    // 企业标志
+    $('logoAdd').addEventListener('click', () => $('logoFile').click());
+    $('logoFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('标志请用 PNG、JPG 或 WebP 图片'); return; }
+      try {
+        const rec = await makeRecord('logo', f, f.name); rec.origin = { kind: 'upload', type: f.type };
+        if (images.logo) dropRecord('logo');
+        images.logo = rec; DB.put(rec); syncLogo(); renderAll();
+        toast(rec.w < 400 ? '已放上标志。这张图片偏小，印出来可能发虚，最好换一张更大的' : '已放上标志，每一页都会显示');
+      } catch (err) { toast(err.message || '这张图片无法读取'); }
+    });
+    $('logoDel').addEventListener('click', () => { if (!images.logo) return; dropRecord('logo'); syncLogo(); renderAll(); toast('已移除标志'); });
+    syncers.push(syncLogo);
+
     $('prev').addEventListener('click', () => goPage(state.page - 1));
     $('next').addEventListener('click', () => goPage(state.page + 1));
     document.addEventListener('keydown', (e) => {
@@ -207,6 +225,13 @@
 
     $('lookup').addEventListener('change', (e) => { $('lookupResult').innerHTML = e.target.value ? dayDetailHtml(e.target.value) : ''; });
     document.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => runExport(b.dataset.export)));
+  }
+
+  function syncLogo() {
+    const r = images.logo;
+    $('logoPrev').hidden = !r; $('logoDel').hidden = !r;
+    $('logoAdd').textContent = r ? '换一个' : '上传标志';
+    if (r) $('logoImg').src = r.previewUrl;
   }
 
   /** 选多张照片：从当前页开始依次放入 */
@@ -250,7 +275,7 @@
   function renderMain() {
     hidePop();
     const pg = curPage();
-    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, uid: 'main' });
+    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'main' });
     mainReport = r;
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
     $('canvas').replaceChildren(div);
@@ -358,7 +383,7 @@
     const st = { ...state, guides: false };
     const frag = document.createDocumentFragment(); filmReports.length = 0;
     ps.forEach((pg, i) => {
-      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, uid: 'f' + i });
+      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'f' + i });
       filmReports.push({ pg, r });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb' + (i === state.page ? ' on' : ''); b.dataset.i = i;
       const h = 64, w = Math.round(h * r.size.tw / r.size.th);
@@ -401,6 +426,14 @@
       const hidden = filmReports.filter(({ r }) => r.report.imageHidden);
       if (hidden.length) items.push(['warn', `这个尺寸放不下照片和日历，已隐藏照片，建议把照片放到左侧或右侧`]);
     }
+    if (logoRec()) {
+      const lo = filmReports.map(({ r }) => r.report.logo).filter(Boolean);
+      const minDpi = lo.length ? Math.min(...lo.map((g) => g.dpi)) : 0;
+      if (minDpi && minDpi < 220) items.push(['warn', `标志图片偏小，印出来可能发虚（约 ${Math.round(minDpi)} DPI），建议换一张更大的`]);
+      else if (lo.length) items.push(['ok', '每一页都已放上标志']);
+      if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
+    }
+    if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
     $('preflight').innerHTML = items.map(([c, t]) => `<span class="${c}">${t}</span>`).join('');
@@ -520,7 +553,9 @@
   let syncUid = null, pulling = false, pushing = false, pushAgain = false, pushTimer = 0, retryTimer = 0;
   const saveSync = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { /* ignore */ } };
   function onLocalChange() {
-    if (pulling || !syncUid) return;
+    if (pulling) return;
+    // 未登录时：只记下「这台设备上有改动」，登录后再与账号对齐
+    if (!syncUid) { if (!sync.uid && !document.body.classList.contains('guest')) { sync.dirty = true; sync.at = Date.now(); saveSync(); } return; }
     sync.dirty = true; sync.at = Date.now(); saveSync(); setSyncState('pending');
     clearTimeout(pushTimer); pushTimer = setTimeout(push, 1500);
   }
@@ -536,6 +571,7 @@
     const map = { saved: ['已保存到账号', 'ok'], pending: ['有改动，稍后自动保存', ''], saving: [detail || '正在保存到账号…', 'busy'], offline: ['网络断开，恢复后自动保存', 'warn'], error: [detail || '保存失败，稍后自动重试', 'warn'], '': ['', ''] };
     const [t, c] = map[s] || map['']; syncText = t;
     el.textContent = t; el.className = 'sync ' + c; el.hidden = !t || !syncUid;
+    if (!syncUid && !loggedIn() && !document.body.classList.contains('guest')) { el.textContent = '未登录 · 只存在这台设备'; el.className = 'sync local'; el.hidden = false; }
     const dc = $('dChip'); if (dc) dc.innerHTML = syncBadge();
   }
   async function sha256(blob) {
@@ -645,7 +681,7 @@
   const ACC = () => window.UBAIAccount || null;
   const loggedIn = () => { const A = ACC(); return A ? A.on() : /(?:^|;\s*)ubai_in=1(?:;|$)/.test(document.cookie); };
   const SRC = 'rili';
-  let pendingPress = false;
+  let pendingExport = null; // 未登录时点的导出（press / image / home），登录后接着做
   /**
    * 页头账号：点头像不离开日历，弹出小菜单——我的台历（同步状态）、账号资料（在本页盖一层账号页）、
    * UBAI 账号中心、退出登录（退出后回到日历首页）。
@@ -690,7 +726,7 @@
   function openDrawer() {
     const A = ACC(); const u = ME || {};
     const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
-    const P = L.PAPERS[state.paper]; const ps = pages(); const n = Object.keys(images).filter((k) => k !== 'all').length;
+    const P = L.PAPERS[state.paper]; const ps = pages(); const n = photoKeys().filter((k) => k !== 'all').length;
     const since = u.since ? u.since.replace(/-/g, '.') + ' 加入' : '';
     $('dBody').innerHTML = `
       <header class="d-hero">
@@ -738,7 +774,7 @@
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
     // 封面缩略图（与页面同一套排版）
     try {
-      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, uid: 'drw' });
+      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'drw' });
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
@@ -844,24 +880,27 @@
   function openAuth(what) {
     const A = ACC();
     if (A && A.openSheet) A.openSheet(what, SRC);
-    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingPress ? '?export=press' : ''))}#${what}`; // 选的模板记在本机，回来自动套用
+    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingExport ? '?export=' + pendingExport : ''))}#${what}`; // 台历存在本机，回来接着做
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
-    if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && !document.body.classList.contains('guest')) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else renderAcct(); }, 380); return; }
+    // 关掉账号页：只有原本登录着、现在退出了，才清掉本机副本；没登录的人在试用，作品留着
+    if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && syncUid) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else { renderAcct(); if (!syncUid) setSyncState(''); } }, 380); return; }
     if (e.data.ubai !== 'auth') return;
-    setTimeout(() => {
+    setTimeout(async () => {
       renderAcct();
       if (!loggedIn()) return;
-      if (document.body.classList.contains('guest')) afterLogin();
-      if (pendingPress) { pendingPress = false; pressDialog(); }
+      if (document.body.classList.contains('guest') || !syncUid) await afterLogin();
+      const k = pendingExport; pendingExport = null;
+      if (k) runExport(k);
     }, 380);
   });
-  function gateDialog() {
-    modal('登录后导出印刷文件', `<p>印刷文件<b>免费导出</b>。用邮箱注册一个 UBAI 前线部署账号，就能把 CMYK 印刷文件交给印刷厂。</p>
-      <p class="hint">登录后，台历会保存到你的账号里，换设备也能接着做。</p>
+  const GATE = { press: '导出印刷文件', image: '保存图片', home: '打印' };
+  function gateDialog(kind) {
+    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>你的台历已经做好了。注册一个<b>免费</b>的 UBAI 账号，就能导出印刷文件、保存图片和打印。</p>
+      <p class="hint">注册后，这台设备上做的台历会自动保存到你的账号里，换手机、换电脑都能接着做。</p>
       <p class="gate-note">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计。同一个账号也能查看在构建部、飞脚制作部的项目进度。</p>`,
-      [['登录', 'ghost', () => { pendingPress = true; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingPress = true; closeModal(); openAuth('register'); }]]);
+      [['登录', 'ghost', () => { pendingExport = kind; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingExport = kind; closeModal(); openAuth('register'); }]]);
   }
   const SHARE_URL = 'https://theubai.cn/rili/';
   async function shareSite() {
@@ -951,7 +990,7 @@
   }
   function openViewer(t) {
     vT = t; vI = 0; $('vName').textContent = t.name; $('vNote').textContent = t.note;
-    $('vUse').textContent = loggedIn() ? '用这个模板' : '注册后用这个模板';
+    $('vUse').textContent = '用这个模板';
     $('viewer').hidden = false; requestAnimationFrame(renderViewer);
   }
   const closeViewer = () => { $('viewer').hidden = true; };
@@ -968,13 +1007,9 @@
     if (e.key === 'ArrowRight') { vI++; renderViewer(); }
   });
 
-  /** 要用：没登录先注册（记住选的模板，注册好自动套用） */
+  /** 套用模板：不用登录；已经放了照片时先确认 */
   function useTemplate(t) {
-    if (!loggedIn()) {
-      pendingTpl = t; try { localStorage.setItem(PENDING_TPL, JSON.stringify({ id: t.id, at: Date.now() })); } catch (e) { /* ignore */ }
-      openAuth('register'); return;
-    }
-    if (Object.keys(images).length) {
+    if (photoKeys().length) {
       modal(`套用「${t.name}」`, `<p>套用后，尺寸、配色、字体会换成「${t.name}」，<b>当前的全部照片会被替换</b>。之后可以再换成你自己的照片。</p>`,
         [['取消', 'ghost', closeModal], ['套用', 'primary', () => { closeModal(); applyTemplate(t); }]]);
     } else applyTemplate(t);
@@ -982,8 +1017,8 @@
   /** 套用模板：按印刷分辨率重新绘制每一页的配图 */
   async function applyTemplate(t) {
     closeViewer(); enterEditor();
-    Object.assign(state, tplState(t), { guides: true });
-    for (const k of Object.keys(images)) dropRecord(k);
+    Object.assign(state, tplState(t), { guides: true, headerText: state.headerText });
+    for (const k of photoKeys()) dropRecord(k); // 企业标志和页眉文字保留
     save(); syncers.forEach((f) => f());
     const ps = pages();
     if (t.photos) {
@@ -1036,18 +1071,27 @@
   // —— 两种界面 ——
   function enterEditor() {
     document.body.classList.remove('guest', 'show-gallery'); closeViewer();
-    renderAcct(); requestAnimationFrame(() => { renderAll(); });
+    renderAcct(); setSyncState(syncUid ? (sync.dirty ? 'pending' : 'saved') : ''); requestAnimationFrame(() => { renderAll(); });
   }
   function showGuest() { document.body.classList.add('guest'); renderAcct(); buildGallery(); }
+  /** 不用注册就开始做：直接进入编辑；第一次来先给一本好看的样子 */
+  function startEditing() {
+    enterEditor();
+    if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]);
+    try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
+  }
+  const startedHere = () => { try { return !!localStorage.getItem(STARTED); } catch (e) { return false; } };
   async function afterLogin() {
     enterEditor();
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
-    if (!Object.keys(images).length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片
+    if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片
     try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.auth)));
+  document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', startEditing));
+  $('bandUse').onclick = () => useTemplate(TPL.find((x) => x.id === 'jiasi') || TPL[0]);
   $('openGallery').onclick = () => { document.body.classList.add('show-gallery'); buildGallery(); window.scrollTo(0, 0); };
   $('backToEditor').onclick = () => { document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); }); };
 
@@ -1064,15 +1108,18 @@
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal') && !busy) closeModal(); });
 
   const workName = () => `${state.year}年${state.mode === 'set' ? '台历' : '年历'}_${L.PAPERS[state.paper].name.replace(/\s·\s/g, '')}`;
-  async function ensureExportUrls(ps) { for (const pg of ps) { const r = resolveImg(pg.key); if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob); } }
-  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...extra });
+  async function ensureExportUrls(ps) {
+    for (const r of [...ps.map((pg) => resolveImg(pg.key)), logoRec()]) if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob);
+  }
+  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, logo: logoRec, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...extra });
   let busy = false;
 
   async function runExport(kind) {
     if (busy) return;
+    if (!loggedIn()) return gateDialog(kind); // 做、看、截图都不用注册；带走成果（导出）时才注册
     if (kind === 'image') return saveImage();
     if (kind === 'home') return homePrintDialog();
-    if (kind === 'press') return loggedIn() ? pressDialog() : gateDialog();
+    if (kind === 'press') return pressDialog();
   }
 
   async function saveImage() {
@@ -1169,11 +1216,15 @@
     buildControls();
     syncers.forEach((f) => f());
     bindViewZoom(); bindCanvas();
-    if (loggedIn()) renderAll(); else showGuest();
+    const guestBack = !loggedIn() && !sync.uid && startedHere(); // 没注册、在这台设备上做过：直接回到编辑
+    if (loggedIn() || guestBack) document.body.classList.remove('guest');
+    if (loggedIn()) renderAll(); else if (!guestBack) showGuest();
     $('lookup').value = `${state.year}-01-01`; $('lookupResult').innerHTML = dayDetailHtml(`${state.year}-01-01`);
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }
-    if (recs && recs.length && loggedIn()) renderAll();
+    if (recs && recs.length && (loggedIn() || guestBack)) renderAll();
+    syncLogo();
+    if (guestBack) { renderAcct(); setSyncState(''); }
     lastSig = sig(); save();
     if (!loggedIn() && sync.uid && !sync.dirty) await clearLocal(); // 在别处退出过：清掉本机副本
     renderAcct();
@@ -1181,7 +1232,8 @@
     const q = new URLSearchParams(location.search);
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
     if (q.get('out') === '1') toast('已退出登录。台历保存在你的账号里，换任何设备登录都能接着做');
-    if (q.get('export') === 'press') { if (loggedIn()) pressDialog(); else { pendingPress = true; gateDialog(); } }
+    const ex = q.get('export');
+    if (ex && GATE[ex]) { if (loggedIn()) setTimeout(() => runExport(ex), 600); else gateDialog(ex); }
     if (q.has('verified') || q.has('export') || q.has('out')) history.replaceState(null, '', location.pathname);
   }
   // 自动化验收用

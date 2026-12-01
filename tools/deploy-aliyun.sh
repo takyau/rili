@@ -36,6 +36,6 @@ ssh "$HOST" "set -e; chmod 644 /srv/rili-api/rili_api.py
   systemctl restart rili-api && sleep 1 && systemctl is-active rili-api >/dev/null && curl -sf http://127.0.0.1:8095/api/health >/dev/null && echo '云端保存服务正常'"
 # 2) 网页
 ssh "$HOST" "mkdir -p $BASE/releases/$REL"
-rsync -az --delete --exclude '.*' --exclude 'tools' --exclude 'server' --exclude 'README.md' ./ "$HOST:$BASE/releases/$REL/"
+rsync -az --delete --exclude '.*' --exclude 'tools' --exclude 'server' --exclude 'README.md' --exclude 'CLAUDE.md' ./ "$HOST:$BASE/releases/$REL/"
 ssh "$HOST" "cd $BASE && chmod -R a+rX releases/$REL && ln -sfn releases/$REL current.tmp && mv -Tf current.tmp current \
   && ls -1 releases | sort | head -n -5 | xargs -r -I{} rm -rf releases/{} && echo 已发布 $REL"

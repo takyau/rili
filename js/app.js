@@ -176,7 +176,14 @@
       $(id).addEventListener('input', (e) => { state[key] = +e.target.value; paint(e.target); onChange(key); });
       syncers.push(() => { $(id).value = state[key]; paint($(id)); if (out) $(out).textContent = fmt(state[key]); });
     };
-    range('imgRatio', 'imgRatio', 'ratioOut', (v) => Math.round(v * 100) + '%');
+    // 照片大小：上限由版式决定（再大日期字号就低于印刷可读下限）。滑杆上画出上限，拖到头时停住并说明
+    $('imgRatio').addEventListener('input', (e) => {
+      const mx = ratioMax(); let v = +e.target.value;
+      if (v > mx + 0.001) { v = mx; e.target.value = mx; hitLimit(); }
+      state.imgRatio = v; paint(e.target); onChange('imgRatio');
+    });
+    $('imgRatio').addEventListener('change', () => { if (+$('imgRatio').value < ratioMax() - 0.005) $('ratioTip').hidden = true; });
+    syncers.push(() => { $('imgRatio').value = Math.min(state.imgRatio, rmCache.val); paint($('imgRatio')); $('ratioOut').textContent = Math.round(Math.min(state.imgRatio, rmCache.val) * 100) + '%'; scheduleLimit(); });
     range('textScale', 'textScale', 'scaleOut', (v) => Math.round(v * 100) + '%');
     const check = (id) => { $(id).addEventListener('change', (e) => { state[id] = e.target.checked; onChange(id); }); syncers.push(() => { $(id).checked = state[id]; }); };
     ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides'].forEach(check);
@@ -282,6 +289,51 @@
 
     $('lookup').addEventListener('change', (e) => { $('lookupResult').innerHTML = e.target.value ? dayDetailHtml(e.target.value) : ''; });
     document.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => runExport(b.dataset.export)));
+  }
+
+  /* ================= 照片大小的上限 =================
+   * 在当前版式下，照片能放多大而日期字号仍不低于印刷下限：对相关页面二分查找（结果按版式缓存）。 */
+  const RMIN = 0.25, RMAX = 0.7;
+  const rmCache = { sig: null, val: RMAX };
+  function ratioMax() {
+    const st = { ...state }; delete st.imgRatio; delete st.page; delete st.guides;
+    const sig = JSON.stringify(st) + (images.logo ? '|L' : '');
+    if (sig === rmCache.sig) return rmCache.val;
+    let val = RMAX;
+    if (state.imgPos !== 'none') {
+      const ps = pages().filter((pg) => pg.kind !== 'cover' && (pg.kind !== 'month' || pg.month === 1 || (state.monthTexts[pg.month - 1] || []).some((x) => x)));
+      const ok = (r) => ps.every((pg) => { const rp = L.renderPage({ ...state, imgRatio: r }, pg, { logo: logoRec }).report; return !rp.ratioCapped && !rp.imageHidden; });
+      if (!ok(RMAX)) {
+        if (!ok(RMIN)) val = RMIN;
+        else { let lo = RMIN, hi = RMAX; for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (ok(mid)) lo = mid; else hi = mid; } val = Math.floor(lo * 100) / 100; }
+      }
+    }
+    rmCache.sig = sig; rmCache.val = val;
+    return val;
+  }
+  /** 把上限画在滑杆上（--lim），并更新说明；版式一变就重算（稍等片刻，打字时不卡） */
+  let limTimer = 0;
+  function scheduleLimit() { clearTimeout(limTimer); limTimer = setTimeout(paintLimit, 180); }
+  function paintLimit() {
+    const el = $('imgRatio'); const mx = ratioMax();
+    el.style.setProperty('--lim', ((mx - RMIN) / (RMAX - RMIN) * 100) + '%');
+    el.closest('.slide-row').classList.toggle('capped', mx < RMAX - 0.001);
+    el.closest('.slide-row').classList.toggle('locked', mx <= RMIN + 0.001);
+    if (+el.value > mx + 0.001 || state.imgRatio > mx + 0.001) { el.value = mx; $('ratioOut').textContent = Math.round(mx * 100) + '%'; el.style.setProperty('--p', ((mx - RMIN) / (RMAX - RMIN) * 100) + '%'); }
+    if (mx <= RMIN + 0.001 && state.imgPos !== 'none') showRatioTip('这个版式照片已经最大了。想要大照片，可以把照片放到左边或右边。', true);
+    else if ($('ratioTip').dataset.stay) { $('ratioTip').hidden = true; delete $('ratioTip').dataset.stay; }
+  }
+  let tipTimer = 0;
+  function showRatioTip(msg, stay) {
+    const t = $('ratioTip'); t.textContent = msg; t.hidden = false;
+    if (stay) t.dataset.stay = '1'; else delete t.dataset.stay;
+    clearTimeout(tipTimer); if (!stay) tipTimer = setTimeout(() => { t.hidden = true; }, 4200);
+  }
+  function hitLimit() {
+    const row = $('imgRatio').closest('.slide-row');
+    row.classList.remove('bump'); void row.offsetWidth; row.classList.add('bump');
+    const side = state.imgPos === 'top' || state.imgPos === 'bottom';
+    showRatioTip(`已到上限 ${Math.round(ratioMax() * 100)}%：再大，日期会小于印刷可读的字号。${side ? '想要更大的照片，可以放到左边或右边试试。' : ''}`);
   }
 
   /* ================= 一次填好 12 个月：可整段粘贴，自动识别 ================= */

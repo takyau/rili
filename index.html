@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=34">
+<link rel="stylesheet" href="css/app.css?v=35">
 </head>
 <body>
 <header class="topbar">
@@ -130,7 +130,8 @@
         <button type="button" data-v="none" title="不放照片"><i class="lay none"></i>不要</button>
       </div>
       <div id="imgControls">
-        <div class="slide-row"><span>大小</span><input type="range" id="imgRatio" min="0.25" max="0.7" step="0.01" aria-label="照片大小"><output id="ratioOut"></output></div>
+        <div class="slide-row ratio-row"><span>大小</span><input type="range" id="imgRatio" min="0.25" max="0.7" step="0.01" aria-label="照片大小"><output id="ratioOut"></output></div>
+        <p class="limit-tip" id="ratioTip" hidden></p>
         <label class="switch"><input type="checkbox" id="imgFull"><i aria-hidden="true"></i>铺满纸边</label>
         <div class="photo-tools" id="photoTools">
           <button type="button" class="tool" id="zoomOut" title="缩小本页照片" aria-label="缩小">−</button>
@@ -264,17 +265,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=34"></script>
-<script src="js/data/holidays.js?v=34"></script>
-<script src="js/calendar-core.js?v=34"></script>
-<script src="js/layout.js?v=34"></script>
-<script src="js/export.js?v=34"></script>
-<script src="js/print.js?v=34"></script>
-<script src="js/art.js?v=34"></script>
-<script src="js/templates.js?v=34"></script>
+<script src="js/data/lunar-data.js?v=35"></script>
+<script src="js/data/holidays.js?v=35"></script>
+<script src="js/calendar-core.js?v=35"></script>
+<script src="js/layout.js?v=35"></script>
+<script src="js/export.js?v=35"></script>
+<script src="js/print.js?v=35"></script>
+<script src="js/art.js?v=35"></script>
+<script src="js/templates.js?v=35"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=34"></script>
-<script src="js/wechat-share.js?v=34"></script>
+<script src="js/app.js?v=35"></script>
+<script src="js/wechat-share.js?v=35"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

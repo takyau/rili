@@ -906,3 +906,26 @@ body.folded .fold:hover { background: rgba(123,26,44,.06); }
 .credits { margin-top: 20px; }
 /* 桌面浏览器有滚动条时，100vw 会比可见宽度多出滚动条的宽度：整页不允许横向滚动（clip 不影响吸顶） */
 html, body { overflow-x: clip; }
+
+/* ================= 照片大小：上限画在滑杆上 ================= */
+/* 酒红 = 已选；浅色 = 还能加大；金线 = 上限；之后淡淡的斜纹 = 这个版式到不了 */
+.panel .ratio-row input[type=range]::-webkit-slider-runnable-track {
+  background:
+    linear-gradient(90deg, transparent calc(var(--lim, 100%) - 1px), var(--gold-2) calc(var(--lim, 100%) - 1px), var(--gold-2) calc(var(--lim, 100%) + 1px), transparent calc(var(--lim, 100%) + 1px)),
+    linear-gradient(90deg, var(--wine-1) var(--p, 50%), rgba(123,26,44,.16) var(--p, 50%), rgba(123,26,44,.16) var(--lim, 100%), transparent var(--lim, 100%)),
+    repeating-linear-gradient(135deg, rgba(123,26,44,.14) 0 2px, transparent 2px 5px);
+}
+.panel .ratio-row input[type=range]::-moz-range-track {
+  background:
+    linear-gradient(90deg, rgba(123,26,44,.16) var(--lim, 100%), transparent var(--lim, 100%)),
+    repeating-linear-gradient(135deg, rgba(123,26,44,.14) 0 2px, transparent 2px 5px);
+}
+.ratio-row.locked input[type=range] { cursor: not-allowed; }
+@keyframes nudge { 0%, 100% { transform: none; } 30% { transform: translateX(-4px); } 60% { transform: translateX(2px); } }
+.ratio-row.bump input[type=range] { animation: nudge .38s ease; }
+.ratio-row.bump output { color: var(--gold-2); transition: color .2s; }
+.limit-tip { margin: 8px 0 0; padding: 6px 0 6px 12px; border-left: 2px solid var(--gold-2); color: var(--sub); font-size: 17px; line-height: 1.6; animation: toolsIn .25s ease; }
+@media (prefers-reduced-motion: reduce) { .ratio-row.bump input[type=range], .limit-tip { animation: none; } }
+/* 年份 + 做成：放不下时换行，年份不被截断 */
+.pick-row { flex-wrap: wrap; }
+.pick-row select { flex: 1 1 7em; min-width: 7em; }

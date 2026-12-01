@@ -397,8 +397,8 @@
   const VSTEPS = [1, 1.5, 2, 3, 4, 6];
   const stepView = (dir) => setView(dir > 0 ? (VSTEPS.find((v) => v > view + 0.01) || VMAX) : ([...VSTEPS].reverse().find((v) => v < view - 0.01) || 1));
   function syncViewZoom() {
-    $('vzVal').textContent = view === 1 ? '整页' : Math.round(view * 100) + '%';
-    $('vzVal').title = view === 1 ? '当前显示整页' : '点一下回到整页';
+    $('vzVal').textContent = Math.round(view * 100) + '%';
+    $('vzVal').title = view === 1 ? '当前为 100%（整页）' : '点一下回到 100%';
     $('vzOut').disabled = view <= 1; $('vzIn').disabled = view >= VMAX;
   }
   function bindViewZoom() {
@@ -979,9 +979,8 @@
   });
   const GATE = { press: '导出印刷文件', image: '保存图片', home: '打印' };
   function gateDialog(kind) {
-    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>你的台历已经做好了。注册一个<b>免费</b>的 UBAI 账号，就能导出印刷文件、保存图片和打印。</p>
-      <p class="hint">注册后，这台设备上做的台历会自动保存到你的账号里，换手机、换电脑都能接着做。</p>
-      <p class="gate-note">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计。同一个账号也能查看在构建部、飞脚制作部的项目进度。</p>`,
+    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>免费注册 <b>UBAI 前线部署账号</b>，就能导出印刷文件、保存图片和打印。</p>
+      <p class="hint">做好的台历会存进账号，换手机、换电脑都能接着做。</p>`,
       [['登录', 'ghost', () => { pendingExport = kind; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingExport = kind; closeModal(); openAuth('register'); }]]);
   }
   const SHARE_URL = 'https://theubai.cn/rili/';

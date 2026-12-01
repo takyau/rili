@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/app.css?v=25">
 </head>
 <body>
 <header class="topbar">
@@ -205,7 +205,7 @@
     </section>
     <footer class="credits">
       <p class="made">日历工房由 UBAI 构建部构建、UBAI 飞脚制作部设计 · <a href="/">UBAI 前线部署</a></p>
-      <p>台历和照片保存在你的 UBAI 账号里，只有你自己能看到；注销账号时一并删除。印刷文件在你自己的电脑上生成。</p>
+      <p>台历和照片保存在你的 UBAI 前线部署账号里，只有你自己能看到；注销账号时一并删除。印刷文件在你自己的电脑上生成。</p>
       <p>历法经天文推算并与香港天文台历表逐日核对（北京时间）。放假安排以国务院办公厅通知为准，尚未公布的年份只标法定节日。</p>
       <p><a href="/">上颖 UBAI 前线部署</a> · UBAI 品牌官网：<a href="https://upperbrightai.com" target="_blank" rel="noopener">upperbrightai.com</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
     </footer>
@@ -222,7 +222,7 @@
       <div class="canvas" id="canvas"></div>
       <div class="viewzoom" id="viewZoom" role="group" aria-label="页面缩放">
         <button type="button" id="vzOut" aria-label="缩小" title="缩小（−）"><svg viewBox="0 0 20 20"><path d="M5 10h10"/></svg></button>
-        <button type="button" class="zv" id="vzVal" title="点一下回到整页">整页</button>
+        <button type="button" class="zv" id="vzVal" title="点一下回到 100%">100%</button>
         <button type="button" id="vzIn" aria-label="放大" title="放大（＋）"><svg viewBox="0 0 20 20"><path d="M5 10h10M10 5v10"/></svg></button>
       </div>
     </div>
@@ -254,17 +254,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=24"></script>
-<script src="js/data/holidays.js?v=24"></script>
-<script src="js/calendar-core.js?v=24"></script>
-<script src="js/layout.js?v=24"></script>
-<script src="js/export.js?v=24"></script>
-<script src="js/print.js?v=24"></script>
-<script src="js/art.js?v=24"></script>
-<script src="js/templates.js?v=24"></script>
+<script src="js/data/lunar-data.js?v=25"></script>
+<script src="js/data/holidays.js?v=25"></script>
+<script src="js/calendar-core.js?v=25"></script>
+<script src="js/layout.js?v=25"></script>
+<script src="js/export.js?v=25"></script>
+<script src="js/print.js?v=25"></script>
+<script src="js/art.js?v=25"></script>
+<script src="js/templates.js?v=25"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=24"></script>
-<script src="js/wechat-share.js?v=24"></script>
+<script src="js/app.js?v=25"></script>
+<script src="js/wechat-share.js?v=25"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

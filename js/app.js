@@ -145,7 +145,7 @@
     });
     syncers.push(() => sz.querySelectorAll('.size').forEach((b) => b.classList.toggle('on', b.dataset.v === state.paper)));
 
-    for (let y = C.YEAR_MIN; y <= C.YEAR_MAX; y++) $('year').add(new Option(`${y} 年（${C.ganzhiYear(y)}${C.zodiacOf(y)}年）`, y));
+    for (let y = C.YEAR_MIN; y <= C.YEAR_MAX; y++) $('year').add(new Option(`${y} ${C.zodiacOf(y)}年`, y));
     $('year').addEventListener('change', (e) => { state.year = +e.target.value; onChange('year'); });
     syncers.push(() => { $('year').value = state.year; });
 

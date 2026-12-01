@@ -651,3 +651,20 @@ body.folded .fold .ar { transform: scaleX(-1); }
 @media (max-width: 900px) { .fold { display: none; } body.folded .panel { visibility: visible; padding-inline: 18px; overflow: visible; } }
 @media (prefers-reduced-motion: reduce) { .workspace { transition: none; } }
 @media (min-width: 901px) { .panel > * { min-width: 352px; } }
+
+/* ================= 编辑器不用黑：选中态、主按钮、编号、提示条改为酒红 + 香槟金 ================= */
+.btn.primary-soft { background: var(--wine-1); border-color: var(--wine-1); color: #fff; }
+.btn.primary-soft:hover { background: var(--wine-2); border-color: var(--wine-2); }
+.step h2 i { background: var(--wine-1); color: var(--gold); }
+.seg button.on { background: var(--wine-1); color: #fff; }
+.swatch.on { border-color: var(--wine-1); box-shadow: 0 0 0 1px var(--wine-1) inset; }
+.toast { background: var(--wine-2); color: #fbeee8; box-shadow: 0 8px 24px rgba(40,5,12,.3); }
+body.folded .fold { background: var(--wine-1); border-color: var(--wine-1); color: #fff; }
+.viewer { background: rgba(74,13,26,.5); }
+.modal { background: rgba(74,13,26,.36); }
+
+/* ================= 手机：页头少一行、缩放条放到页面下方不挡内容 ================= */
+@media (max-width: 900px) {
+  .brand p .slogan { display: none; }
+  .viewzoom { position: static; align-self: center; margin: 8px auto 2px; box-shadow: none; }
+}

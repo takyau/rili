@@ -1119,3 +1119,104 @@ html, body { overflow-x: clip; }
 .cobrand .lg-d img { height: calc(var(--h) * .66); }
 .cobrand .lg-f img { height: calc(var(--h) * .84); }
 .cobrand { gap: calc(var(--h) * .5); }
+
+/* =====================================================================
+ * 编辑器 v51：竖栏 + 抽屉（一次只看一组设置）、隐形滚动条、印前检查收进标题栏、缩放按钮按需出现
+ * ===================================================================== */
+/* —— 滚动条：平时看不见，鼠标移上去才出现一条细线 —— */
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+*:hover { scrollbar-color: rgba(123,26,44,.2) transparent; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { background: transparent; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+:hover::-webkit-scrollbar-thumb { background-color: rgba(123,26,44,.2); }
+
+/* —— 电脑：竖栏 84 + 抽屉 360 + 画面 —— */
+@media (min-width: 901px) {
+  .workspace { grid-template-columns: 84px 384px minmax(0, 1fr); }
+  body.folded .workspace { grid-template-columns: 84px 0 minmax(0, 1fr); }
+  .rail { display: flex; flex-direction: column; gap: 4px; padding: 14px 8px 16px; background: #f4eee6; border-right: 1px solid rgba(123,26,44,.07); }
+  .workspace .panel { padding: 8px 24px 36px; border-right: 1px solid rgba(123,26,44,.07); background: var(--panel); }
+  .panel > * { min-width: 336px; }
+  .sheet-grip { display: none; }
+}
+.rail button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; height: 70px; border: 0; border-radius: 14px; background: transparent; color: var(--sub); font: inherit; font-size: 17px; letter-spacing: .08em; cursor: pointer; transition: background .18s, color .18s; -webkit-tap-highlight-color: transparent; }
+.rail button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; transition: transform .2s; }
+.rail button:hover { color: var(--wine-1); background: rgba(123,26,44,.05); }
+.rail button:active svg { transform: scale(.9); }
+.rail button.on { color: var(--wine-1); background: #fff; box-shadow: 0 1px 2px rgba(74,13,26,.06), 0 4px 14px rgba(74,13,26,.06); }
+body.folded .rail button.on { background: transparent; box-shadow: none; }
+.rail-gap { flex: 1; }
+.rail button:focus-visible { outline: 2px solid var(--wine-1); outline-offset: -2px; }
+
+/* —— 抽屉里只显示当前一组 —— */
+.workspace .panel .step { border-bottom: 0; padding: 14px 0 8px; animation: stepIn .22s ease; }
+.workspace .panel .step[hidden] { display: none; }
+@keyframes stepIn { from { opacity: 0; translate: 0 6px; } }
+.workspace .panel .step h2 { margin-bottom: 18px; }
+.workspace .panel .step > * + * { margin-top: 14px; }
+.workspace .panel .tip { color: var(--faint); }
+/* 开关的说明只在打开后出现 */
+.switch.duplex small { display: none; }
+.switch.duplex:has(input:checked) small { display: block; }
+/* 输入框：浅底无边框，少一点「填表」感 */
+.workspace .panel input[type=text], .workspace .panel select { border-color: transparent; background: rgba(123,26,44,.04); }
+.workspace .panel input[type=text]:hover, .workspace .panel select:hover { background: rgba(123,26,44,.06); }
+.workspace .panel input[type=text]:focus, .workspace .panel select:focus { background: #fff; border-color: var(--wine-1); }
+
+/* —— 文字页的折叠项：收着时只有一行「名称 …… 状态 ›」 —— */
+.fold-row { border-top: 1px solid rgba(123,26,44,.08); }
+.fold-row:last-of-type { border-bottom: 1px solid rgba(123,26,44,.08); }
+.workspace .panel .step > .fold-row + .fold-row { margin-top: 0; }
+.fold-row > summary { list-style: none; display: flex; align-items: center; gap: 10px; min-height: 56px; cursor: pointer; font-size: 17px; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+.fold-row > summary::-webkit-details-marker { display: none; }
+.fold-row > summary em { margin-left: auto; font-style: normal; color: var(--faint); max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fold-row > summary::after { content: ""; width: 8px; height: 8px; border-right: 1.6px solid var(--faint); border-bottom: 1.6px solid var(--faint); transform: rotate(-45deg); transition: transform .2s; margin-right: 4px; }
+.fold-row[open] > summary::after { transform: rotate(45deg); }
+.fold-row > summary:hover { color: var(--wine-1); }
+.fold-row[open] { padding-bottom: 16px; }
+.fold-row[open] > :not(summary) { animation: stepIn .2s ease; }
+.fold-row > :not(summary) + :not(summary) { margin-top: 10px; }
+.fold-row .fold-sub { margin: 0 0 6px; }
+.fold-row .mt-head { display: none; }
+.workspace .panel .more .credits { margin-top: 28px; }
+
+/* —— 印前检查：收进标题栏，平时只是一个小图标 —— */
+.stage-bar .preflight { position: absolute; right: 112px; top: 50%; transform: translateY(-50%); padding: 0; display: block; z-index: 30; }
+.stage-bar .preflight > .pf-chip { width: 40px; height: 40px; padding: 0; justify-content: center; gap: 4px; background: transparent; color: var(--ok); opacity: .75; }
+.stage-bar .preflight > .pf-chip::before { content: ""; width: 20px; height: 20px; border-radius: 50%; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8.4' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M6.3 10.2l2.4 2.4 5-5' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Ccircle cx='10' cy='10' r='8.4' fill='none' stroke='black' stroke-width='1.6'/%3E%3Cpath d='M6.3 10.2l2.4 2.4 5-5' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat; }
+.stage-bar .preflight > .pf-chip:hover { opacity: 1; background: rgba(62,107,90,.08); filter: none; }
+.stage-bar .preflight > .pf-chip.warn { width: auto; padding: 0 12px 0 10px; opacity: 1; background: rgba(123,26,44,.08); color: var(--wine-1); animation: pfPulse 1.6s ease 1; }
+.stage-bar .preflight > .pf-chip.warn::before { content: "!"; -webkit-mask: none; mask: none; display: inline-grid; place-items: center; width: 20px; height: 20px; background: var(--wine-1); color: #fff; font-size: 15px; font-weight: 700; line-height: 1; }
+.stage-bar .preflight > .pf-chip b { font-weight: 600; font-size: 17px; }
+@keyframes pfPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(123,26,44,0); } 40% { box-shadow: 0 0 0 6px rgba(123,26,44,.12); } }
+.stage-bar .preflight .pf-card { position: absolute; top: calc(100% + 10px); right: -8px; left: auto; bottom: auto; width: min(420px, 86vw); margin: 0; }
+@media (max-width: 1100px) { .stage-bar .preflight { right: 62px; } }
+
+/* —— 缩放：平时隐藏；鼠标移到画面上、刚缩放过、或放大着时才出现 —— */
+.viewzoom { opacity: 0; pointer-events: none; translate: 0 6px; transition: opacity .25s ease, translate .25s ease; }
+@media (hover: hover) { .canvas-wrap:hover .viewzoom { opacity: 1; pointer-events: auto; translate: 0 0; transition-delay: .35s; } }
+.canvas-wrap.vz-live .viewzoom, .canvas-wrap.vz-zoomed .viewzoom, .viewzoom:focus-within { opacity: 1; pointer-events: auto; translate: 0 0; transition-delay: 0s; }
+
+/* —— 手机：底部标签栏 + 底部抽屉 —— */
+@media (max-width: 900px) {
+  .workspace { display: block; height: auto; padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .rail { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: flex; gap: 2px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); background: rgba(250,246,240,.96); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-top: 1px solid rgba(123,26,44,.08); }
+  .rail button { flex: 1; height: 58px; gap: 2px; border-radius: 12px; letter-spacing: .04em; }
+  .rail button svg { width: 22px; height: 22px; }
+  .rail-gap { display: none; }
+  .rail button.on { box-shadow: none; background: rgba(123,26,44,.07); }
+  .workspace .panel { position: fixed; left: 0; right: 0; bottom: calc(66px + env(safe-area-inset-bottom)); z-index: 39; max-height: 44vh; overflow-y: auto; overscroll-behavior: contain; padding: 8px 20px 22px; border: 0; border-radius: 20px 20px 0 0; background: var(--panel); box-shadow: 0 -10px 34px rgba(74,13,26,.16); transform: none; visibility: visible; transition: transform .3s cubic-bezier(.2,.8,.2,1), visibility 0s; }
+  body.folded .workspace .panel { transform: translateY(calc(100% + 80px)); visibility: hidden; padding-inline: 20px; overflow-y: auto; transition: transform .26s ease, visibility 0s .26s; }
+  body:not(.folded) .workspace { padding-bottom: calc(44vh + 72px + env(safe-area-inset-bottom)); }
+  .sheet-grip { display: block; width: 40px; height: 4px; margin: 2px auto 0; border-radius: 4px; background: rgba(123,26,44,.16); }
+  .workspace .panel .step { padding-top: 6px; }
+  .workspace .panel .step h2 { margin-bottom: 14px; }
+  .viewzoom { position: absolute; right: 10px; bottom: 10px; margin: 0; }
+  .stage-bar { padding-inline: 58px; }
+  .stage-bar .title small { display: none; }
+  .stage-bar .preflight { right: auto; left: 10px; }
+  .stage-bar .preflight .pf-card { position: fixed; top: 120px; left: 12px; right: 12px; width: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .workspace .panel, .workspace .panel .step, .viewzoom { transition: none; animation: none; } }
+body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .step { transition: none !important; animation: none !important; }

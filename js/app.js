@@ -207,7 +207,12 @@
       $(id).addEventListener('input', (e) => { state[id] = cleanText(e.target.value, n); onChange(id); });
       syncers.push(() => { if (document.activeElement !== $(id)) $(id).value = state[id]; });
     });
-    syncers.push(() => { $('footField').hidden = state.mode !== 'set'; });
+    syncers.push(() => {
+      $('footField').hidden = state.mode !== 'set';
+      $('footSt').textContent = state.footL || state.footR ? '已填' : '不印';
+      $('stripSt').textContent = state.strip.on ? '已开' : '关';
+      $('creditSt').textContent = !isPro() || state.credit.mode === 'ubai' ? '日历工房' : state.credit.mode === 'none' ? '不印' : (state.credit.text || '我的署名');
+    });
     // 出品署名：免费用户点「不印 / 换成我的」弹出会员说明，不改设置
     $('creditMode').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
@@ -708,7 +713,11 @@
   }
   const VSTEPS = [1, 1.5, 2, 3, 4, 6];
   const stepView = (dir) => setView(dir > 0 ? (VSTEPS.find((v) => v > view + 0.01) || VMAX) : ([...VSTEPS].reverse().find((v) => v < view - 0.01) || 1));
+  let vzTimer = 0;
   function syncViewZoom() {
+    // 缩放按钮平时隐藏：鼠标移到画面上、或刚缩放过才出现；放大着的时候一直留着（方便回到整页）
+    const wrap = $('vzVal').closest('.canvas-wrap');
+    if (wrap) { wrap.classList.add('vz-live'); clearTimeout(vzTimer); vzTimer = setTimeout(() => wrap.classList.remove('vz-live'), 1600); wrap.classList.toggle('vz-zoomed', view > 1); }
     $('vzVal').textContent = Math.round(view * 100) + '%';
     $('vzVal').title = view === 1 ? '当前为 100%（整页）' : '点一下回到 100%';
     $('vzOut').disabled = view <= 1; $('vzIn').disabled = view >= VMAX;
@@ -750,24 +759,55 @@
   // 画布大小一变（收起/展开左侧、窗口缩放）就重新排版
   if (window.ResizeObserver) { let ro = 0; new ResizeObserver(() => { cancelAnimationFrame(ro); ro = requestAnimationFrame(fitMain); }).observe($('canvas')); }
 
-  /* ================= 左侧设置：收起 / 展开（只在电脑上；记住选择） ================= */
-  const FOLD_KEY = 'rili.panelFolded';
+  /* ================= 左侧设置：竖栏 + 抽屉 =================
+   * 竖栏上点哪一项，抽屉里就只显示哪一项（不再是一长串表单）；再点一次当前项收起，画面变大。
+   * 电脑：竖栏在左，抽屉在竖栏右侧；手机：竖栏变成底部标签栏，抽屉从底部升起。快捷键 \ 收起 / 展开。 */
+  const FOLD_KEY = 'rili.panelFolded', TAB_KEY = 'rili.tab';
+  const mobileUI = () => window.innerWidth <= 900;
+  let curTab = 'size';
   function setFold(on, save = true) {
     document.body.classList.toggle('folded', on);
-    const b = $('foldPanel'); b.setAttribute('aria-expanded', String(!on));
-    b.querySelector('span').textContent = on ? '设置' : '收起';
-    b.title = on ? '展开左侧设置（快捷键 \\）' : '收起左侧设置（快捷键 \\）';
-    $('panel').inert = on && window.innerWidth > 900;
-    if (save) try { localStorage.setItem(FOLD_KEY, on ? '1' : ''); } catch (e) { /* ignore */ }
+    $('panel').inert = on;
+    $('rail').querySelectorAll('button').forEach((b) => b.setAttribute('aria-expanded', String(!on && b.dataset.tab === curTab)));
+    if (save && !mobileUI()) try { localStorage.setItem(FOLD_KEY, on ? '1' : ''); } catch (e) { /* ignore */ }
   }
-  $('foldPanel').addEventListener('click', () => setFold(!document.body.classList.contains('folded')));
+  function openTab(tab, fold) {
+    curTab = tab;
+    document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
+    $('rail').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    $('panel').scrollTop = 0;
+    try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
+    setFold(fold === undefined ? false : fold);
+    // 手机：抽屉升起时把画面滚到顶部，台历留在抽屉上方看得见
+    if (mobileUI() && !document.body.classList.contains('folded') && !document.body.classList.contains('boot'))
+      requestAnimationFrame(() => window.scrollTo({ top: $('canvas').closest('.stage').getBoundingClientRect().top + window.scrollY, behavior: 'smooth' }));
+  }
+  $('rail').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-tab]'); if (!b) return;
+    if (b.dataset.tab === curTab && !document.body.classList.contains('folded')) setFold(true);
+    else openTab(b.dataset.tab);
+  });
   document.addEventListener('keydown', (e) => {
-    if (e.key !== '\\' || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]')) || window.innerWidth <= 900) return;
+    if (e.key !== '\\' || e.ctrlKey || e.metaKey || e.altKey || (e.target.closest && e.target.closest('input, select, textarea, [contenteditable]'))) return;
     if (document.body.classList.contains('guest') || !$('viewer').hidden) return;
     setFold(!document.body.classList.contains('folded'));
   });
-  try { if (localStorage.getItem(FOLD_KEY)) setFold(true, false); } catch (e) { /* ignore */ }
-  window.addEventListener('resize', () => { $('panel').inert = document.body.classList.contains('folded') && window.innerWidth > 900; });
+  // 手机：点画面上方空白处收起抽屉
+  $('canvas').addEventListener('click', (e) => { if (mobileUI() && !document.body.classList.contains('folded') && e.target === $('canvas')) setFold(true); });
+  {
+    let t0 = 'size', f0 = false;
+    try { t0 = localStorage.getItem(TAB_KEY) || 'size'; f0 = !!localStorage.getItem(FOLD_KEY); } catch (e) { /* ignore */ }
+    if (!document.querySelector(`#panel .step[data-tab="${t0}"]`)) t0 = 'size';
+    document.body.classList.add('boot'); // 打开网页时不播放抽屉动画
+    openTab(t0, mobileUI() ? true : f0);
+    requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('boot')));
+  }
+  let wasMobile = mobileUI();
+  window.addEventListener('resize', () => { const m = mobileUI(); if (m !== wasMobile) { wasMobile = m; setFold(m, false); } });
+  /** 文字页里的折叠项：一次只展开一项；收着时右边显示当前状态 */
+  document.querySelectorAll('#panel .fold-row').forEach((d) => d.addEventListener('toggle', () => {
+    if (d.open) document.querySelectorAll('#panel .fold-row').forEach((o) => { if (o !== d) o.open = false; });
+  }));
   let filmTimer = 0;
   const scheduleFilm = () => { clearTimeout(filmTimer); filmTimer = setTimeout(renderFilm, 160); };
   function renderFilm() {
@@ -852,7 +892,7 @@
     // 平时只显示一个小徽章；点开才看完整清单（浮在预览上方，不挤占画面）
     const warns = items.filter(([c]) => c === 'warn').length;
     const ORDER = { warn: 0, ok: 1, '': 2, tip: 3 }; // 需要注意的排最前
-    $('preflight').innerHTML = `<button type="button" class="pf-chip ${warns ? 'warn' : 'ok'}" aria-expanded="${pfOpen}">${warns ? `${warns} 项需要注意` : '印前检查通过'}<i aria-hidden="true"></i></button>
+    $('preflight').innerHTML = `<button type="button" class="pf-chip ${warns ? 'warn' : 'ok'}" aria-expanded="${pfOpen}" title="${warns ? `印前检查：${warns} 项需要注意` : '印前检查通过'}" aria-label="${warns ? `印前检查：${warns} 项需要注意` : '印前检查通过'}">${warns ? `<b>${warns}</b>` : ''}</button>
       <div class="pf-card"${pfOpen ? '' : ' hidden'}>${[...items].sort((a, b) => ORDER[a[0]] - ORDER[b[0]]).map(([c, t]) => `<span class="${c}">${t}</span>`).join('')}</div>`;
   }
 

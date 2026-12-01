@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=50">
+<link rel="stylesheet" href="css/app.css?v=51">
 </head>
 <body>
 <header class="topbar">
@@ -108,19 +108,28 @@
 </div>
 
 <main class="workspace">
+  <nav class="rail" id="rail" aria-label="设置">
+    <button type="button" data-tab="size"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="13" rx="1.5"/><path d="M8 4v4M16 4v4"/></svg><span>尺寸</span></button>
+    <button type="button" data-tab="photo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 17l5-4.5 4 3.5 3-2.5 4 3.5"/></svg><span>照片</span></button>
+    <button type="button" data-tab="style"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5a8.5 8.5 0 100 17c1.2 0 1.8-.9 1.4-2l-.4-1c-.5-1.3.4-2.5 1.8-2.5h1.8a4.4 4.4 0 004.4-4.4C21 6.6 17 3.5 12 3.5z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10.5" cy="7.5" r="1.1"/><circle cx="15" cy="7.8" r="1.1"/></svg><span>风格</span></button>
+    <button type="button" data-tab="text"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6.5h14M12 6.5V19M8.5 19h7"/></svg><span>文字</span></button>
+    <i class="rail-gap" aria-hidden="true"></i>
+    <button type="button" data-tab="more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h9M18 7h1M5 12h3M12 12h7M5 17h11M19.5 17h-.5"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="17.5" cy="17" r="2"/></svg><span>更多</span></button>
+  </nav>
   <aside class="panel" id="panel">
-    <section class="step">
+    <i class="sheet-grip" aria-hidden="true"></i>
+    <section class="step" data-tab="size">
       <h2>尺寸</h2>
       <div class="sizes" id="sizes"></div>
       <div class="pick-row">
         <select id="year" aria-label="年份"></select>
         <div class="seg" id="mode" aria-label="做成"><button data-v="set">整本台历</button><button data-v="yearOne">年历海报</button></div>
       </div>
-      <label class="switch duplex" id="duplexWrap"><input type="checkbox" id="duplex"><i aria-hidden="true"></i>双面<small>13 张 26 页：正面照片月历，背面大格子记事</small></label>
-      <label class="switch duplex" id="bimonthWrap" hidden><input type="checkbox" id="bimonth"><i aria-hidden="true"></i>一页两个月（7P）<small>封面 + 6 张，省纸省钱，印厂常见的 7P 挂历</small></label>
+      <label class="switch duplex" id="duplexWrap"><input type="checkbox" id="duplex"><i aria-hidden="true"></i>双面<small>13 张 26 页，背面是记事格子</small></label>
+      <label class="switch duplex" id="bimonthWrap" hidden><input type="checkbox" id="bimonth"><i aria-hidden="true"></i>一页两个月<small>7P：封面 + 6 张</small></label>
     </section>
 
-    <section class="step">
+    <section class="step" data-tab="photo">
       <h2>照片</h2>
       <input type="file" id="file" accept="image/jpeg,image/png,image/webp" multiple hidden>
       <button class="drop" type="button" id="addPhotos"><span class="drop-ic" aria-hidden="true"></span><span class="drop-t"><b>放照片</b><small id="photoHint">可以一次选多张</small></span></button>
@@ -143,11 +152,11 @@
           <button type="button" class="chip" id="useForAll" title="本页照片用于所有还没放照片的页面">用到空白页</button>
           <button type="button" class="chip quiet" id="imgRemove">移除</button>
         </div>
-        <p class="tip">在页面上拖动照片取景，滚轮或双指缩放</p>
+        <p class="tip">拖动页面上的照片取景</p>
       </div>
     </section>
 
-    <section class="step">
+    <section class="step" data-tab="style">
       <h2>风格</h2>
       <div class="swatches" id="theme"></div>
       <div class="seg fonts" id="font" aria-label="字体"><button data-v="song" class="f-song">宋体</button><button data-v="kai" class="f-kai">楷体</button><button data-v="hei" class="f-hei">黑体</button></div>
@@ -155,9 +164,13 @@
         <div class="seg" id="titlePos"><button data-v="top">在上方</button><button data-v="left">在左边</button></div>
       </div>
       <p class="tip" id="titlePosHint" hidden></p>
+      <div class="opt"><span>格线</span>
+        <div class="seg" id="grid"><button data-v="rows">横线</button><button data-v="box">方格</button><button data-v="none">无</button></div>
+      </div>
+      <div class="slide-row"><span>字号</span><input type="range" id="textScale" min="0.85" max="1.3" step="0.05" aria-label="文字大小"><output id="scaleOut"></output></div>
     </section>
 
-    <section class="step">
+    <section class="step" data-tab="text">
       <h2>文字与标志</h2>
       <input type="text" id="headerText" maxlength="30" placeholder="封面与页眉：名字、公司名或一句寄语" aria-label="封面与页眉文字">
       <div class="mt-field" id="mtField">
@@ -166,25 +179,27 @@
         <input type="text" id="mtLine" maxlength="24" placeholder="本月一句话" autocomplete="off" aria-label="本月一句话">
         <p class="tip" id="mtHint"></p>
       </div>
-      <div class="mt-field" id="footField">
-        <div class="mt-head"><span>每页落款</span></div>
-        <input type="text" id="footL" maxlength="30" placeholder="左边小字，如：本页画作由某某出品 · 2027" autocomplete="off" aria-label="落款左边小字">
-        <input type="text" id="footR" maxlength="20" placeholder="右边一句，如：—— 驱动灵感，拓展无限边界" autocomplete="off" aria-label="落款右边一句">
-        <p class="tip" id="footHint">每个月页底部一条细线，配一行小字；不填就不印</p>
-      </div>
-      <div class="mt-field" id="creditField">
-        <div class="mt-head"><span>出品署名</span><span class="pro-tag" id="creditTag">会员功能</span></div>
-        <div class="seg credit-seg" id="creditMode"><button data-v="ubai">日历工房</button><button data-v="none">不印</button><button data-v="own">我的署名</button></div>
-        <input type="text" id="creditText" maxlength="20" placeholder="如：某某印务 出品" autocomplete="off" aria-label="自己的署名" hidden>
-        <p class="tip" id="creditHint"></p>
-      </div>
       <div class="logo-row">
         <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
         <button class="logo-tile" type="button" id="logoAdd" title="每一页都会放上标志，建议用透明底 PNG"><span class="logo-prev" id="logoPrev" hidden><img id="logoImg" alt="已上传的标志"></span><span id="logoAddTxt">企业标志</span></button>
         <button class="logo-del" type="button" id="logoDel" hidden aria-label="移除标志" title="移除标志"></button>
       </div>
-      <div class="strip-field">
-        <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>企业信息<small id="stripHint">印在台历底座正面，内页保持干净</small></label>
+      <details class="fold-row" id="footField">
+        <summary><span>每页落款</span><em id="footSt"></em></summary>
+        <input type="text" id="footL" maxlength="30" placeholder="左边小字，如：本页画作由某某出品 · 2027" autocomplete="off" aria-label="落款左边小字">
+        <input type="text" id="footR" maxlength="20" placeholder="右边一句，如：—— 驱动灵感，拓展无限边界" autocomplete="off" aria-label="落款右边一句">
+        <p class="tip" id="footHint">月页底部一条细线配一行小字，不填就不印</p>
+      </details>
+      <details class="fold-row" id="creditField">
+        <summary><span>出品署名</span><em id="creditSt"></em></summary>
+        <p class="fold-sub"><span class="pro-tag" id="creditTag">会员功能</span></p>
+        <div class="seg credit-seg" id="creditMode"><button data-v="ubai">日历工房</button><button data-v="none">不印</button><button data-v="own">我的署名</button></div>
+        <input type="text" id="creditText" maxlength="20" placeholder="如：某某印务 出品" autocomplete="off" aria-label="自己的署名" hidden>
+        <p class="tip" id="creditHint"></p>
+      </details>
+      <details class="fold-row strip-field" id="stripField">
+        <summary><span>企业信息</span><em id="stripSt"></em></summary>
+        <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>印企业信息<small id="stripHint">印在台历底座正面，内页保持干净</small></label>
         <div class="strip-body" id="stripBody" hidden>
           <input type="text" id="stName" maxlength="24" placeholder="公司名称（印得最大）" aria-label="公司名称" autocomplete="organization">
           <input type="text" id="stSlogan" maxlength="20" placeholder="宣传语（可不写）" aria-label="宣传语">
@@ -206,11 +221,11 @@
             </div>
           </div>
         </div>
-      </div>
+      </details>
     </section>
 
-    <details class="more">
-      <summary>更多设置</summary>
+    <section class="step more" data-tab="more">
+      <h2>更多</h2>
       <div class="opt"><span>每周从</span>
         <div class="seg" id="weekStart"><button data-v="1">周一</button><button data-v="0">周日</button></div>
       </div>
@@ -222,26 +237,21 @@
         <label class="tog"><input type="checkbox" id="restTint">放假底色</label>
         <label class="tog"><input type="checkbox" id="guides">参考线</label>
       </div>
-      <div class="opt"><span>格线</span>
-        <div class="seg" id="grid"><button data-v="rows">横线</button><button data-v="box">方格</button><button data-v="none">无</button></div>
-      </div>
-      <div class="slide-row"><span>字号</span><input type="range" id="textScale" min="0.85" max="1.3" step="0.05" aria-label="文字大小"><output id="scaleOut"></output></div>
       <div class="opt"><span>精度</span>
         <select id="dpi" aria-label="印刷分辨率"><option value="300">300 DPI · 印厂标准</option><option value="350">350 DPI · 精印</option></select>
       </div>
-    </details>
-
-    <footer class="credits">
-      <p><a href="/">UBAI 前线部署</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
-    </footer>
+      <footer class="credits">
+        <p><a href="/">UBAI 前线部署</a> · <a href="/account/terms.html" target="_blank" rel="noopener">用户协议与隐私</a></p>
+      </footer>
+    </section>
   </aside>
 
   <section class="stage">
     <div class="stage-bar">
-      <button class="fold" type="button" id="foldPanel" aria-controls="panel" aria-expanded="true" title="收起左侧设置（快捷键 \）"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M7.5 3.5v13"/><path class="ar" d="M13.5 8l-2 2 2 2"/></svg><span class="sr">收起</span></button>
       <button class="nav" id="prev" aria-label="上一页">‹</button>
       <div class="title" id="stageTitle"></div>
       <button class="nav" id="next" aria-label="下一页">›</button>
+      <div class="preflight" id="preflight"></div>
       <button class="open3d" type="button" id="open3d" title="立体预览：翻一翻、转一转"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6.5 3.6v7.8L10 17.5l-6.5-3.6V6.1z"/><path d="M3.5 6.1L10 9.7l6.5-3.6M10 9.7v7.8"/></svg><span>立体</span></button>
     </div>
     <div class="canvas-wrap">
@@ -252,7 +262,6 @@
         <button type="button" id="vzIn" aria-label="放大" title="放大（＋）"><svg viewBox="0 0 20 20"><path d="M5 10h10M10 5v10"/></svg></button>
       </div>
     </div>
-    <div class="preflight" id="preflight"></div>
     <div class="film" id="film"></div>
   </section>
 </main>
@@ -295,17 +304,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=50"></script>
-<script src="js/data/holidays.js?v=50"></script>
-<script src="js/calendar-core.js?v=50"></script>
-<script src="js/layout.js?v=50"></script>
-<script src="js/export.js?v=50"></script>
-<script src="js/print.js?v=50"></script>
-<script src="js/art.js?v=50"></script>
-<script src="js/templates.js?v=50"></script>
+<script src="js/data/lunar-data.js?v=51"></script>
+<script src="js/data/holidays.js?v=51"></script>
+<script src="js/calendar-core.js?v=51"></script>
+<script src="js/layout.js?v=51"></script>
+<script src="js/export.js?v=51"></script>
+<script src="js/print.js?v=51"></script>
+<script src="js/art.js?v=51"></script>
+<script src="js/templates.js?v=51"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=50"></script>
-<script src="js/wechat-share.js?v=50"></script>
+<script src="js/app.js?v=51"></script>
+<script src="js/wechat-share.js?v=51"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

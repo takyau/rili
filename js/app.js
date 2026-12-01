@@ -703,28 +703,33 @@
   }
   function runMorph(m, neu) {
     const wrap = $('canvas').closest('.canvas-wrap');
-    if (morphLayer) { morphLayer.remove(); morphLayer = null; }
+    if (morphLayer) { morphLayer.forEach((l) => l.remove()); morphLayer = null; }
     const W = wrap.getBoundingClientRect(), a = m.rect, b = neu.getBoundingClientRect();
     if (!b.width || !a.width) return;
-    const D = 600, EASE = 'cubic-bezier(.22,.8,.24,1)';
+    /* 三拍，一气呵成（约 0.8 秒），任何时刻画面上只有一本台历，不会两本叠在一起发糊：
+     *   1. 退场：旧台历轻轻淡出（0.16 秒）；
+     *   2. 换纸：纸张从旧尺寸平稳地变成新尺寸（先慢后快再慢）；
+     *   3. 印上：新内容像印刷一样，从上往下一道柔和的边缘扫过，显现出来。 */
+    const EASE = 'cubic-bezier(.65,0,.35,1)';
     const box = (r) => ({ left: (r.left - W.left) + 'px', top: (r.top - W.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
-    const layer = document.createElement('div'); layer.className = 'morph-layer'; morphLayer = layer;
+    // 纸卡在台历下面（底层），旧台历在上面（顶层，很快淡出）
+    const under = document.createElement('div'); under.className = 'morph-layer under';
+    const layer = document.createElement('div'); layer.className = 'morph-layer'; morphLayer = [under, layer];
     const card = document.createElement('div'); card.className = 'morph-card'; Object.assign(card.style, box(a));
     const old = m.el; renameIds(old, 'mo' + Date.now().toString(36) + '-');
     Object.assign(old.style, box(a), { position: 'absolute', margin: '0', transformOrigin: '50% 50%' });
-    layer.append(card, old); wrap.append(layer);
-    // 两者中心之间的位移；按面积算一个统一的缩放比，不把字拉扁
-    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
-    const s = Math.sqrt((b.width * b.height) / (a.width * a.height));
-    // 位移、变形用同一条缓动；淡入淡出各自用平缓的时间，不会一闪而过
-    card.animate([box(a), box(b)], { duration: D, easing: EASE, fill: 'forwards' });
-    card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.25, delay: D * 0.78, easing: 'ease-out', fill: 'forwards' });
-    old.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(${s})` }], { duration: D, easing: EASE, fill: 'forwards' });
-    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.56, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
-    neu.style.transformOrigin = '50% 50%';
-    neu.animate([{ transform: `translate(${-dx}px,${-dy}px) scale(${1 / s})` }, { transform: 'none' }], { duration: D, easing: EASE });
-    const an = neu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.7, delay: D * 0.16, easing: 'cubic-bezier(.3,0,.3,1)', fill: 'backwards' });
-    an.onfinish = an.oncancel = () => { setTimeout(() => { if (morphLayer === layer) { layer.remove(); morphLayer = null; } }, 60); };
+    under.append(card); layer.append(old); wrap.prepend(under); wrap.append(layer);
+    old.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.985)' }], { duration: 160, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+    card.animate([box(a), box(b)], { duration: 460, delay: 90, easing: EASE, fill: 'both' });
+    card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: 820, easing: 'ease-out', fill: 'forwards' });
+    // 新内容：用渐变遮罩从上往下扫出来（遮罩高 3 倍：上 1/3 不透明、中 1/3 渐变、下 1/3 透明）
+    const MASK = 'linear-gradient(to bottom, #000 0%, #000 33.3%, transparent 66.6%, transparent 100%)';
+    Object.assign(neu.style, { webkitMaskImage: MASK, maskImage: MASK, webkitMaskSize: '100% 300%', maskSize: '100% 300%', webkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat' });
+    const an = neu.animate([{ webkitMaskPosition: '0 100%', maskPosition: '0 100%' }, { webkitMaskPosition: '0 0%', maskPosition: '0 0%' }], { duration: 520, delay: 420, easing: 'cubic-bezier(.45,0,.25,1)', fill: 'backwards' });
+    const clearMask = () => { for (const k of ['webkitMaskImage', 'maskImage', 'webkitMaskSize', 'maskSize', 'webkitMaskRepeat', 'maskRepeat']) neu.style[k] = ''; };
+    an.addEventListener('finish', clearMask); an.addEventListener('cancel', clearMask);
+    const done = morphLayer;
+    an.onfinish = an.oncancel = () => { setTimeout(() => { if (morphLayer === done) { done.forEach((l) => l.remove()); morphLayer = null; } }, 60); };
   }
   function fitMain() {
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;

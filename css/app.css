@@ -1277,3 +1277,5 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .canvas-wrap { position: relative; }
 .morph-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
 .morph-card { position: absolute; border-radius: 2px; background: #FBF8F2; box-shadow: 0 18px 44px -14px rgba(60,40,20,.22), 0 2px 6px rgba(60,40,20,.06); }
+.morph-layer.under { z-index: 0; }
+.canvas-wrap > .canvas { position: relative; z-index: 1; }

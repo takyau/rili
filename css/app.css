@@ -1223,3 +1223,11 @@ body.folded .rail button.on { background: transparent; box-shadow: none; }
 }
 @media (prefers-reduced-motion: reduce) { .workspace .panel, .workspace .panel .step, .viewzoom { transition: none; animation: none; } }
 body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .step { transition: none !important; animation: none !important; }
+
+/* 两个标志同一高度、同一取景：两个 UBAI 上下边完全对齐 */
+.cobrand { align-items: center; }
+.cobrand .lg-d img, .cobrand .lg-f img { height: calc(var(--h) * .84); }
+/* 立体页：酒红 + 香槟金版标志，不再用灰色滤镜 */
+.v3d-mark { opacity: .92; }
+.v3d-mark .cobrand .lg-f img { filter: none; }
+.v3d-mark .cobrand i { color: #B08D57; }

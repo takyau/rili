@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=47">
+<link rel="stylesheet" href="css/app.css?v=48">
 </head>
 <body>
 <header class="topbar">
@@ -151,6 +151,10 @@
       <h2>风格</h2>
       <div class="swatches" id="theme"></div>
       <div class="seg fonts" id="font" aria-label="字体"><button data-v="song" class="f-song">宋体</button><button data-v="kai" class="f-kai">楷体</button><button data-v="hei" class="f-hei">黑体</button></div>
+      <div class="opt"><span>月份标题</span>
+        <div class="seg" id="titlePos"><button data-v="top">在上方</button><button data-v="left">在左边</button></div>
+      </div>
+      <p class="tip" id="titlePosHint" hidden></p>
     </section>
 
     <section class="step">
@@ -161,6 +165,12 @@
         <input type="text" id="mtTheme" maxlength="8" placeholder="本月主题，如：开篇启新" autocomplete="off" aria-label="本月主题">
         <input type="text" id="mtLine" maxlength="24" placeholder="本月一句话" autocomplete="off" aria-label="本月一句话">
         <p class="tip" id="mtHint"></p>
+      </div>
+      <div class="mt-field" id="footField">
+        <div class="mt-head"><span>每页落款</span></div>
+        <input type="text" id="footL" maxlength="30" placeholder="左边小字，如：本页画作由某某出品 · 2027" autocomplete="off" aria-label="落款左边小字">
+        <input type="text" id="footR" maxlength="20" placeholder="右边一句，如：—— 驱动灵感，拓展无限边界" autocomplete="off" aria-label="落款右边一句">
+        <p class="tip" id="footHint">每个月页底部一条细线，配一行小字；不填就不印</p>
       </div>
       <div class="logo-row">
         <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
@@ -279,17 +289,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=47"></script>
-<script src="js/data/holidays.js?v=47"></script>
-<script src="js/calendar-core.js?v=47"></script>
-<script src="js/layout.js?v=47"></script>
-<script src="js/export.js?v=47"></script>
-<script src="js/print.js?v=47"></script>
-<script src="js/art.js?v=47"></script>
-<script src="js/templates.js?v=47"></script>
+<script src="js/data/lunar-data.js?v=48"></script>
+<script src="js/data/holidays.js?v=48"></script>
+<script src="js/calendar-core.js?v=48"></script>
+<script src="js/layout.js?v=48"></script>
+<script src="js/export.js?v=48"></script>
+<script src="js/print.js?v=48"></script>
+<script src="js/art.js?v=48"></script>
+<script src="js/templates.js?v=48"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=47"></script>
-<script src="js/wechat-share.js?v=47"></script>
+<script src="js/app.js?v=48"></script>
+<script src="js/wechat-share.js?v=48"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

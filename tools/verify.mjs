@@ -252,6 +252,35 @@ for (const [k, v] of Object.entries(bmInfo)) console.log('   ', k, v);
 for (const p of bmProblems.slice(0, 8)) console.log('   ', p);
 if (bmProblems.length) fail++;
 
+/* ---- 左标题右格子 + 每页落款：不越界、字号达标、落款在页底、放不下就退回标题在上 ---- */
+let ltChecked = 0; const ltProblems = []; const ltInfo = { 左栏: 0, 退回上方: 0, 落款截断: 0 };
+const FOOTS = [['', ''], ['本页画作由上颖人工智能UBAI生成 · 2027 · 创艺未来', '—— 驱动灵感，拓展无限边界'], ['出品：星征程', ''], ['', '岁岁相伴']];
+for (const paper of papers) for (const imgPos of ['top', 'left', 'right', 'bottom', 'none']) for (const year of [2027, 2031]) for (const [fi, [footL, footR]] of FOOTS.entries()) for (const mt of [false, true]) {
+  const s = { ...base, paper, imgPos, year, mode: 'set', titlePos: 'left', footL, footR, duplex: fi === 1 && L.PAPERS[paper].kind === 'desk', bimonth: fi === 2 && L.PAPERS[paper].kind === 'wall', monthTexts: Array.from({ length: 12 }, () => mt ? ['开篇启新', '启新岁，稳气源，开好新局'] : ['', '']) };
+  for (const pg of L.pagesFor(s)) {
+    if (pg.kind === 'cover') continue;
+    const r = L.renderPage(s, pg, { image: fakeImg }); ltChecked++;
+    const where = `${L.PAPERS[paper].name}|${imgPos}|${year}|落款${fi}|${mt ? '每月文字' : ''}|${pg.label}`;
+    if (r.report.violations.length || r.report.tooSmall) ltProblems.push(`${where} 越界/过小 ${JSON.stringify(r.report.violations[0] || '')}`);
+    if (pg.kind === 'month' && r.report.sizes.datePt < r.report.sizes.minDate - 0.01) ltProblems.push(`${where} 日期小于下限`);
+    if (pg.kind === 'month' && !pg.pair) { if (r.report.sizes.titlePos === 'left') ltInfo.左栏++; else if (r.report.titleFallback) ltInfo.退回上方++; else ltProblems.push(`${where} 没用左栏也没说明`); }
+    if (r.report.footCut) ltInfo.落款截断++;
+    if (pg.kind === 'month' && (footL || footR)) {
+      const want = [footL, footR].filter(Boolean);
+      for (const w of want) if (!r.svg.includes('>' + w.slice(0, 6)) && !r.report.footCut) ltProblems.push(`${where} 缺落款「${w}」`);
+    }
+  }
+}
+// 落款必须在日期格子下方
+{ const s = { ...base, paper: 'deskP', imgPos: 'top', year: 2027, mode: 'set', titlePos: 'left', footL: '落款左', footR: '落款右' };
+  const r = L.renderPage(s, { kind: 'month', month: 9 }, { image: fakeImg, collect: true });
+  const ft = r.report.texts.filter((x) => x.role === 'foot'), dt = r.report.texts.filter((x) => x.role === 'date');
+  eq('落款在所有日期下方', ft.length === 2 && Math.min(...ft.map((x) => x.y)) > Math.max(...dt.map((x) => x.y + x.h)), true);
+  eq('竖版台历上图：标题在左栏', r.report.sizes.titlePos, 'left'); }
+console.log(`\n左标题 / 落款检查 ${ltChecked} 页，问题 ${ltProblems.length} 处；${JSON.stringify(ltInfo)}`);
+for (const p of ltProblems.slice(0, 8)) console.log('   ', p);
+if (ltProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

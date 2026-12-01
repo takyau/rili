@@ -14,6 +14,7 @@
     year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
+    titlePos: 'top', footL: '', footR: '',
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,
     dpi: 300
@@ -67,6 +68,8 @@
       return [cleanText(m[0], MT_MAX[0]), cleanText(m[1], MT_MAX[1])];
     });
     s.duplex = !!s.duplex; s.bimonth = !!s.bimonth;
+    s.titlePos = s.titlePos === 'left' ? 'left' : 'top';
+    s.footL = cleanText(s.footL, 30); s.footR = cleanText(s.footR, 20);
     for (const k of ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides']) s[k] = !!s[k];
     const clean = {}; for (const k in DEFAULTS) clean[k] = s[k];
     return clean;
@@ -180,7 +183,7 @@
     });
     // 7P 挂历（一页两个月）：切换后停在同一个月附近
     $('bimonth').addEventListener('change', (e) => { const pg = curPage(); const m = pg && pg.kind === 'month' ? pg.month : 0; state.bimonth = e.target.checked;
-      const ps = L.pagesFor({ ...state }); const j = m ? ps.findIndex((p) => p.kind === 'month' && (p.months ? p.months.includes(m) : p.month === m)) : 0; state.page = j >= 0 ? j : 0; onChange('bimonth'); }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
+      const ps = L.pagesFor({ ...state }); const j = m ? ps.findIndex((p) => p.kind === 'month' && (p.months ? p.months.includes(m) : p.month === m)) : 0; state.page = j >= 0 ? j : 0; onChange('bimonth'); }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -199,6 +202,11 @@
     range('textScale', 'textScale', 'scaleOut', (v) => Math.round(v * 100) + '%');
     const check = (id) => { $(id).addEventListener('change', (e) => { state[id] = e.target.checked; onChange(id); }); syncers.push(() => { $(id).checked = state[id]; }); };
     ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides'].forEach(check);
+    [['footL', 30], ['footR', 20]].forEach(([id, n]) => {
+      $(id).addEventListener('input', (e) => { state[id] = cleanText(e.target.value, n); onChange(id); });
+      syncers.push(() => { if (document.activeElement !== $(id)) $(id).value = state[id]; });
+    });
+    syncers.push(() => { $('footField').hidden = state.mode !== 'set'; });
     $('headerText').addEventListener('input', (e) => { state.headerText = e.target.value.replace(/[\r\n]/g, '').slice(0, 30); onChange('headerText'); });
     syncers.push(() => { if (document.activeElement !== $('headerText')) $('headerText').value = state.headerText; });
     // 每月文字：翻到哪个月就写哪个月
@@ -801,6 +809,9 @@
       else if (lo.length) items.push(['ok', '每一页都已放上标志']);
       if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
     }
+    { const fb = filmReports.filter(({ r }) => r.report.titleFallback).map(({ pg }) => pg.label);
+      if (state.titlePos === 'left' && fb.length) items.push(['warn', `${fb.length === filmReports.filter(({ pg }) => pg.kind === 'month' && !pg.pair).length ? '这个尺寸' : fb.slice(0, 3).join('、') + (fb.length > 3 ? ` 等 ${fb.length} 页` : '')}左边放不下月份标题，已改回标题在上方（字号不能再小）；把照片放到上面或下面就能放左边`]); }
+    if (filmReports.some(({ r }) => r.report.footCut)) items.push(['warn', '落款文字太长，一行放不下已截断；请缩短一点']);
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     if (state.duplex && L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set') items.push(['ok', '双面台历：13 张 26 页，正面照片月历，背面大格子记事月历，最后一张背面是全年一览']);
     if (pages().some((p) => p.pair)) items.push(['ok', '7P 挂历：封面 + 6 张，每张两个月']);

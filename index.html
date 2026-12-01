@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=32">
+<link rel="stylesheet" href="css/app.css?v=33">
 </head>
 <body>
 <header class="topbar">
@@ -165,7 +165,7 @@
         <button class="logo-del" type="button" id="logoDel" hidden aria-label="移除标志" title="移除标志"></button>
       </div>
       <div class="strip-field">
-        <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>企业信息条<small>每页底部印公司名称、电话</small></label>
+        <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>企业信息<small id="stripHint">印在台历底座正面，内页保持干净</small></label>
         <div class="strip-body" id="stripBody" hidden>
           <input type="text" id="stName" maxlength="24" placeholder="公司名称（印得最大）" aria-label="公司名称" autocomplete="organization">
           <input type="text" id="stSlogan" maxlength="20" placeholder="宣传语（可不写）" aria-label="宣传语">
@@ -180,7 +180,6 @@
             <button type="button" data-v="light" title="浅色（不铺底色）"><i class="light"></i></button>
           </div>
           <div class="strip-row">
-            <div class="seg" id="stSize" aria-label="信息条大小"><button data-v="std">标准</button><button data-v="big">加大</button></div>
             <div class="logo-row qr-row">
               <input type="file" id="qrFile" accept="image/png,image/jpeg,image/webp" hidden>
               <button class="logo-tile qr-tile" type="button" id="qrAdd" title="印在信息条右侧，建议用清晰的二维码图片"><span class="logo-prev" id="qrPrev" hidden><img id="qrImg" alt="已上传的二维码"></span><span id="qrAddTxt">二维码</span></button>
@@ -268,17 +267,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=32"></script>
-<script src="js/data/holidays.js?v=32"></script>
-<script src="js/calendar-core.js?v=32"></script>
-<script src="js/layout.js?v=32"></script>
-<script src="js/export.js?v=32"></script>
-<script src="js/print.js?v=32"></script>
-<script src="js/art.js?v=32"></script>
-<script src="js/templates.js?v=32"></script>
+<script src="js/data/lunar-data.js?v=33"></script>
+<script src="js/data/holidays.js?v=33"></script>
+<script src="js/calendar-core.js?v=33"></script>
+<script src="js/layout.js?v=33"></script>
+<script src="js/export.js?v=33"></script>
+<script src="js/print.js?v=33"></script>
+<script src="js/art.js?v=33"></script>
+<script src="js/templates.js?v=33"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=32"></script>
-<script src="js/wechat-share.js?v=32"></script>
+<script src="js/app.js?v=33"></script>
+<script src="js/wechat-share.js?v=33"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

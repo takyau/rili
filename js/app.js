@@ -202,12 +202,11 @@
     $('stripOn').addEventListener('change', (e) => { setStrip({ on: e.target.checked }); if (e.target.checked) setTimeout(() => $('stName').focus(), 50); });
     [['stName', 'name', 24], ['stSlogan', 'slogan', 20], ['stPhone', 'phone', 24], ['stAddr', 'addr', 32]].forEach(([id, k, n]) => $(id).addEventListener('input', (e) => setStrip({ [k]: cleanText(e.target.value, n) })));
     $('stStyle').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStrip({ style: b.dataset.v }); });
-    $('stSize').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStrip({ size: b.dataset.v }); });
     syncers.push(() => {
       const st = state.strip; $('stripOn').checked = st.on; $('stripBody').hidden = !st.on;
       [['stName', 'name'], ['stSlogan', 'slogan'], ['stPhone', 'phone'], ['stAddr', 'addr']].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = st[k]; });
       $('stStyle').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.style));
-      $('stSize').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.size));
+      $('stripHint').textContent = L.PAPERS[state.paper].kind === 'wall' ? '印在挂历顶部的挂板上，内页保持干净' : '印在台历底座正面，内页保持干净';
     });
     // 二维码（印在信息条右侧）
     $('qrAdd').addEventListener('click', () => $('qrFile').click());
@@ -393,7 +392,7 @@
     syncers.forEach((f) => f());
     if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; renderAll(); }); }
   }
-  let mainReport = null; const filmReports = [];
+  let mainReport = null, pieceReport = null; const filmReports = [];
   function renderAll() { renderMain(); renderFilm(); updateInfo(); }
   function renderMain() {
     hidePop();
@@ -401,21 +400,33 @@
     const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main' });
     mainReport = r;
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
-    $('canvas').replaceChildren(div);
+    // 企业信息条印在不翻页的部分：台历画在页面下方（底座），挂历画在页面上方（挂板）
+    const stack = document.createElement('div'); stack.className = 'stack'; stack.append(div);
+    pieceReport = null;
+    if (state.strip.on) {
+      const pr = L.renderStripPiece(state, { preview: true, trimView: true, logo: logoRec, qr: qrRec });
+      pieceReport = pr;
+      const pd = document.createElement('div'); pd.className = 'piece ' + pr.piece.kind; pd.innerHTML = pr.svg;
+      pd.title = pr.piece.kind === 'base' ? '台历底座（不翻页）' : '挂历挂板（不翻页）';
+      if (pr.piece.kind === 'board') stack.prepend(pd); else stack.append(pd);
+    }
+    $('canvas').replaceChildren(stack);
     fitMain();
   }
   function fitMain() {
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;
     const { tw, th } = mainReport.size; const cs = getComputedStyle(cv);
+    const ph = pieceReport ? pieceReport.size.th : 0, tot = th + ph;
     const aw = cv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const mobile = window.innerWidth <= 900;
     // 手机：画布高度随页面比例收放，不留大片空白
-    const ah = mobile ? Math.min(window.innerHeight * 0.66, aw * th / tw) : cv.clientHeight - padV;
-    const w0 = Math.max(120, Math.min(aw, ah * tw / th));
-    cv.style.height = mobile ? Math.ceil(w0 * th / tw + padV) + 'px' : '';
+    const ah = mobile ? Math.min(window.innerHeight * 0.66, aw * tot / tw) : cv.clientHeight - padV;
+    const w0 = Math.max(120, Math.min(aw, ah * tw / tot));
+    cv.style.height = mobile ? Math.ceil(w0 * tot / tw + padV) + 'px' : '';
     const w = w0 * view; // 放大查看：只放大显示，台历本身不变
     page.style.width = w + 'px'; page.style.height = (w * th / tw) + 'px';
+    const pc = cv.querySelector('.piece'); if (pc) { pc.style.width = w + 'px'; pc.style.height = (w * ph / tw) + 'px'; }
     cv.classList.toggle('zoomed', view > 1);
   }
 
@@ -547,8 +558,7 @@
       else if (filmReports.some(({ pg }) => resolveImg(pg.key))) items.push(['ok', '照片清晰度足够印刷']);
       const hidden = filmReports.filter(({ r }) => r.report.imageHidden);
       const mtHidden = hidden.filter(({ pg }) => pg.kind === 'month' && (state.monthTexts[pg.month - 1] || []).some((x) => x));
-      if (state.strip.on && hidden.length) items.push(['warn', '加了企业信息条后放不下上下排的照片，已隐藏照片；建议把照片放到左侧或右侧']);
-      else if (mtHidden.length) items.push(['warn', `${mtHidden.slice(0, 3).map(({ pg }) => pg.label).join('、')}的文字较长，放不下照片，已隐藏照片；请缩短文字或把文字大小调回 100%`]);
+      if (mtHidden.length) items.push(['warn', `${mtHidden.slice(0, 3).map(({ pg }) => pg.label).join('、')}的文字较长，放不下照片，已隐藏照片；请缩短文字或把文字大小调回 100%`]);
       else if (hidden.length) items.push(['warn', `这个尺寸放不下照片和日历，已隐藏照片，建议把照片放到左侧或右侧`]);
     }
     if (logoRec()) {
@@ -560,15 +570,11 @@
     }
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     if (state.strip.on) {
-      const rs = filmReports.map(({ r }) => r.report);
-      if (rs.some((r) => r.stripOmitted)) items.push(['warn', '小台历的年历海报放不下企业信息条，已省略；建议换大一点的尺寸']);
-      const dropped = [...new Set(rs.flatMap((r) => r.stripDropped || []))];
-      if (dropped.length) items.push(['warn', `信息条放不下${dropped.join('和')}，已省略；可以缩短文字、选「加大」或换大一点的尺寸`]);
-      if (state.strip.size === 'big' && rs.some((r) => r.stripReduced)) items.push(['', '部分页面空间不够，信息条已自动改小']);
-      const q = rs.map((r) => r.qr).filter(Boolean);
-      if (q.length && Math.min(...q.map((x) => x.w)) < 15) items.push(['warn', `二维码印出来约 ${Math.round(Math.min(...q.map((x) => x.w)))} 毫米，偏小，扫码可能不灵；建议选「加大」`]);
-      else if (q.length) items.push(['ok', `二维码约 ${Math.round(Math.min(...q.map((x) => x.w)))} 毫米，扫码清楚`]);
-      if (!state.strip.name && !state.strip.phone) items.push(['warn', '企业信息条还没填公司名称和电话']);
+      const pr = pieceReport || L.renderStripPiece(state, { logo: logoRec, qr: qrRec }); const rp = pr.report;
+      items.push(['ok', `企业信息印在${pr.piece.kind === 'base' ? '台历底座' : '挂历挂板'}上（${pr.piece.W}×${Math.round(pr.piece.h)} 毫米），内页保持干净`]);
+      if (rp.stripDropped) items.push(['warn', `${pr.piece.name}放不下${rp.stripDropped.join('和')}，已省略；可以缩短文字`]);
+      if (rp.qr) items.push([rp.qr.w < 15 ? 'warn' : 'ok', `二维码约 ${Math.round(rp.qr.w)} 毫米${rp.qr.w < 15 ? '，偏小，扫码可能不灵' : '，扫码清楚'}`]);
+      if (!state.strip.name && !state.strip.phone) items.push(['warn', '企业信息还没填公司名称和电话']);
     }
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
@@ -1305,6 +1311,9 @@
       ['分辨率', `${state.dpi} DPI`],
       ['装订', state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
       ['建议纸张', P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
+      ...(state.strip.on ? [[P.kind === 'wall' ? '挂板' : '底座广告位', P.kind === 'wall'
+        ? `另附「挂板」印刷文件：${L.stripPiece(state).W}×${Math.round(L.stripPiece(state).h)} 毫米（含出血另加 3 毫米），裱灰板后装在挂历顶部；顶部中央留挂钩孔，底部 ${P.bindSafe} 毫米内为装订孔区，无文字`
+        : `另附「底座广告位」印刷文件：${L.stripPiece(state).W}×${Math.round(L.stripPiece(state).h)} 毫米（含出血另加 3 毫米），印在三角底座正面下方、内页下沿以下的位置`]] : []),
       ['色彩提示', '本文件为通用 CMYK 转换，未嵌入 ICC。对颜色要求高时，请印厂先出数码样确认'],
       ['出品', '日历工房（theubai.cn/rili/）· UBAI 构建部 构建 × UBAI 飞脚制作部 设计']
     ];
@@ -1339,7 +1348,17 @@
       const pdf = PR.buildPdf(out, { trimW: P.w, trimH: P.h, bleed: 3, title: workName() });
       const spec = pressSpec();
       const note = `日历工房 · 印刷说明\r\n\r\n${spec.map(([k, v]) => `${k}：${v}`).join('\r\n')}\r\n\r\n文件：印刷文件.pdf（每页已设置 TrimBox 成品框与 BleedBox 出血框）\r\n生成日期：${new Date().toLocaleDateString('zh-CN')}\r\n`;
-      const zip = await X.makeZip([{ name: `${workName()}_印刷文件.pdf`, data: pdf }, { name: '印刷说明.txt', data: '﻿' + note }]);
+      const files = [{ name: `${workName()}_印刷文件.pdf`, data: pdf }];
+      if (state.strip.on) { // 底座 / 挂板：单独一份印刷文件（成品尺寸不同）
+        setP(0.98, '正在生成底座 / 挂板…');
+        const pr = L.renderStripPiece(state, { preview: false, logo: logoRec, qr: qrRec, px: dpi });
+        const pxW = Math.round(pr.size.fullW / 25.4 * dpi), pxH = Math.round(pr.size.fullH / 25.4 * dpi);
+        const jpg = await PR.encodeCmykJpeg(await PR.rasterize(pr.svg, pxW, pxH), 92);
+        const slug = await PR.makeSlug(`${workName()} · ${pr.piece.name}　成品 ${pr.piece.W}×${Math.round(pr.piece.h)} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI`, pr.piece.W - 12);
+        files.push({ name: `${workName()}_${pr.piece.name}.pdf`, data: PR.buildPdf([{ jpg, pxW, pxH, slug }], { trimW: pr.piece.W, trimH: pr.piece.h, bleed: 3, title: `${workName()} ${pr.piece.name}` }) });
+      }
+      files.push({ name: '印刷说明.txt', data: '﻿' + note });
+      const zip = await X.makeZip(files);
       X.download(zip, `${workName()}_交印厂.zip`);
       setP(1, `完成：PDF ${(pdf.size / 1048576).toFixed(1)} MB。把这个 ZIP 直接发给印刷厂即可。`);
       $('pressMsg').insertAdjacentHTML('afterend', crossCards());

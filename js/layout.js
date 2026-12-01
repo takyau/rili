@@ -288,16 +288,17 @@
   }
   function drawStrip(B, s, W, H, bleed, ctx) {
     const st = s.strip || {}; const info = ctx.stripInfo; const h = info.h; const y0 = H - h;
-    const th = B.theme; const T = tierFor(W, H).month; const meta = pt(T.meta);
+    const th = B.theme; const T = info.tier || tierFor(W, H).month; const meta = pt(T.meta);
     const color = st.style === 'light' ? null : (STRIP_COLORS[st.style] || STRIP_COLORS.wine);
-    if (color) B.raw(`<rect x="${-bleed}" y="${f2(y0)}" width="${f2(W + 2 * bleed)}" height="${f2(h + bleed)}" fill="${color}"/>`);
-    else B.raw(`<line x1="${f2(clamp(+s.margin || 10, 5, 40))}" y1="${f2(y0)}" x2="${f2(W - clamp(+s.margin || 10, 5, 40))}" y2="${f2(y0)}" stroke="${th.accent}" stroke-width="0.5"/>`);
+    B.raw(`<rect x="${-bleed}" y="${f2(y0 - bleed)}" width="${f2(W + 2 * bleed)}" height="${f2(h + 2 * bleed)}" fill="${color || th.paper}"/>`);
+    if (!color) B.raw(`<rect x="1.5" y="${f2(y0 + 1.5)}" width="${f2(W - 3)}" height="${f2(h - 3)}" fill="none" stroke="${th.accent}" stroke-width="0.4"/>`);
     const fgName = color ? (STRIP_NAME_GOLD[st.style] ? '#F6DCA0' : '#FFFFFF') : th.accent;
     const fgText = color ? '#FFFFFF' : th.sub;
     const m = clamp(+s.margin || 10, 5, 40);
-    const topPad = clamp(h * 0.16, 2.5, 8), botSafe = clamp(h * 0.16, 3.5, 8); // 文字离裁切边至少 3.5 毫米
+    // 文字离裁切边至少 3.5 毫米；挂板顶部让出挂钩孔、底部让出装订孔
+    const topPad = Math.max(clamp(h * 0.16, 2.5, 8), info.topSafe || 0), botSafe = Math.max(clamp(h * 0.16, 3.5, 8), info.botSafe || 0);
     const box = { x: m, y: y0 + topPad, w: W - 2 * m, h: h - topPad - botSafe };
-    const sb = { x: m - 0.05, y: y0 + 0.5, w: W - 2 * m + 0.1, h: h - 0.5 - 3 }; // 信息条内文字的边界
+    const sb = { x: m - 0.05, y: y0 + Math.max(0.5, (info.topSafe || 0) - 0.5), w: W - 2 * m + 0.1, h: h - Math.max(0.5, (info.topSafe || 0) - 0.5) - Math.max(3, (info.botSafe || 0) - 0.5) }; // 文字的边界
     const gap = clamp(h * 0.25, 3, 10);
     const name = String(st.name || '').trim(), slogan0 = String(st.slogan || '').trim();
     const phone = String(st.phone || '').trim(), addr0 = String(st.addr || '').trim();
@@ -307,8 +308,10 @@
     let right = W - m;
     // 二维码：靠右，尽量大（距离裁切边至少 2.5 毫米）
     if (qr) {
-      const q = Math.max(6, h - 2.5 - Math.max(2, topPad * 0.7));
-      const qy = H - 2.5 - q; plate(right - q, qy, q, q);
+      // 二维码在右侧，避开的只有中央的挂钩孔和底部装订孔
+      const qTop = y0 + (info.kind === 'board' ? 3 : Math.max(2, topPad * 0.7)), qBot = H - Math.max(2.5, info.botSafe || 0);
+      const q = Math.max(6, Math.min(qBot - qTop, W * 0.3));
+      const qy = qTop + (qBot - qTop - q) / 2; plate(right - q, qy, q, q);
       B.raw(`<image class="qr" href="${esc(ctx.preview ? qr.previewUrl : (qr.exportUrl || qr.previewUrl))}" x="${f2(right - q)}" y="${f2(qy)}" width="${f2(q)}" height="${f2(q)}" preserveAspectRatio="xMidYMid meet"/>`);
       B.report.qr = { x: f2(right - q), y: f2(qy), w: f2(q), h: f2(q) };
       right -= q + gap;
@@ -412,6 +415,35 @@
     }
     if (name) B.report.stripName = { pt: f2(P0.ns / PT) };
     B.report.stripLayout = P0.kind + (P0.dropped ? '-' : '');
+  }
+
+  /**
+   * 台历底座 / 挂历挂板：企业信息印在不翻页的部分上（实物如此：内页翻来翻去，底座、挂板一直在）。
+   *   台历：三角底座正面下方的广告位，宽同台历，高约宽度的 14.6%（银行常见 240×35 毫米的比例），25–40 毫米。
+   *   挂历：顶部挂板，宽同挂历，高约宽度的 20%；顶部中央留挂钩孔，底部留双线圈装订孔。
+   */
+  function stripPiece(s) {
+    const P = PAPERS[s.paper] || PAPERS.deskL; const W = P.w;
+    if (P.kind === 'wall') { const h = clamp(W * 0.2, 36, 80); return { kind: 'board', name: '挂板', W, h, topSafe: 10, botSafe: P.bindSafe }; }
+    return { kind: 'base', name: '底座广告位', W, h: clamp(W * 0.146, 25, 40), topSafe: 0, botSafe: 0 };
+  }
+  function renderStripPiece(s, ctx = {}) {
+    const pc = stripPiece(s); const { W, h } = pc; const bleed = BLEED;
+    const P = PAPERS[s.paper] || PAPERS.deskL;
+    const B = Builder(s, 'strip', ctx.collect);
+    const info = { h, kind: pc.kind, topSafe: pc.topSafe, botSafe: pc.botSafe, logo: ctx.logo, qr: ctx.qr, tier: tierFor(P.w, P.h).month };
+    drawStrip(B, s, W, h, bleed, { ...ctx, stripInfo: info });
+    if (ctx.preview && pc.kind === 'board') {
+      // 实物示意：顶部挂钩孔、底部装订孔
+      const pitch = 8.47, n = Math.floor((W - 16) / pitch), x0 = (W - (n - 1) * pitch) / 2; let holes = '';
+      for (let i = 0; i < n; i++) holes += `<rect x="${f2(x0 + i * pitch - 1.5)}" y="${f2(h - 7.3)}" width="3" height="3.6" rx="0.6"/>`;
+      B.raw(`<g fill="#ffffff" opacity="0.55" pointer-events="none">${holes}<circle cx="${f2(W / 2)}" cy="5" r="2.6"/></g>`);
+    }
+    const tv = !!ctx.trimView;
+    const vx = tv ? 0 : -bleed, vw = tv ? W : W + 2 * bleed, vh = tv ? h : h + 2 * bleed;
+    const size = ctx.px ? `width="${Math.round(vw / 25.4 * ctx.px)}" height="${Math.round(vh / 25.4 * ctx.px)}"` : ctx.preview ? '' : `width="${f2(vw)}mm" height="${f2(vh)}mm"`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" ${size} viewBox="${vx} ${vx} ${f2(vw)} ${f2(vh)}" text-rendering="geometricPrecision" overflow="hidden">${B.out.join('')}</svg>`;
+    return { svg, report: B.report, piece: pc, size: { w: W, h, bleed, tw: vw, th: vh, fullW: W + 2 * bleed, fullH: h + 2 * bleed } };
   }
 
   /** 每月文字：{ t: 主题, s: 一句话 }，都没填则为 null */
@@ -827,7 +859,6 @@
    * 这样预览、打印、印刷文件的图片裁切与文字位置完全一致。
    */
   function finish(B, s, W, H, bleed, R, ctx) {
-    if (ctx.stripInfo) drawStrip(B, s, W, H, bleed, ctx);
     if (ctx.preview && s.guides !== false) {
       const P = PAPERS[s.paper] || PAPERS.deskL;
       // 安全区（蓝色虚线）：文字不出此线
@@ -910,28 +941,6 @@
    * 收窄到 15% 仍不够则暂时隐藏配图——文字可读性优先于图片面积。
    */
   function renderPage(s, page, ctx = {}) {
-    // 企业信息条：标志移到信息条里；「加大」放不下正文时自动改为「标准」
-    if (s.strip && s.strip.on && !ctx.stripInfo) {
-      const { w: W, h: H } = pageSize(s);
-      const mk = (size) => ({ h: stripHeight(size, W, H), size, logo: ctx.logo, qr: ctx.qr });
-      const bad = (r) => r.report.violations.length || r.report.tooSmall || r.report.imageHidden;
-      const size = s.strip.size === 'big' ? 'big' : 'std';
-      // 正文放不下时逐级变窄：加大 → 标准 → 窄条；正文的字号下限始终优先
-      const order = size === 'big' ? ['big', 'std', 'slim'] : ['std', 'slim'];
-      let first = null;
-      for (const sz of order) {
-        const r = renderPage(s, page, { ...ctx, logo: null, stripInfo: mk(sz) });
-        if (!bad(r)) { if (sz !== size) r.report.stripReduced = sz; return r; }
-        if (!first) first = r;
-      }
-      // 最窄的信息条也会让日期字号低于下限（小台历的年历海报）：这一页不放信息条，标志回到页眉，由印前检查提示
-      if (first.report.violations.length || first.report.tooSmall) {
-        const r0 = renderPage({ ...s, strip: { ...s.strip, on: false } }, page, ctx);
-        if (!r0.report.violations.length && !r0.report.tooSmall) { r0.report.stripOmitted = true; return r0; }
-      }
-      return first;
-    }
-    // 全年一页：标志 / 页眉在标题行右侧放不下时，改为单独一行
     // 全年一页：放了标志 → 先试标题行右侧；没放标志 → 保持原版式（页眉单独一行），放不下才改到右侧
     if (page.kind === 'year' && !ctx.yearMode) {
       const hasLogo = !!(ctx.logo && ctx.logo());
@@ -984,5 +993,5 @@
   }
 
 
-  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight };
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight, stripPiece, renderStripPiece };
 })(typeof window !== 'undefined' ? window : globalThis);

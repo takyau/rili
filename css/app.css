@@ -886,3 +886,13 @@ body.folded .fold:hover { background: rgba(123,26,44,.06); }
 .qr-row { margin-top: 0; }
 .qr-tile { min-width: 112px; }
 .qr-tile.has .logo-prev, .qr-tile.has .logo-prev img { height: 50px; width: 50px; }
+
+/* ================= 实物示意：台历底座 / 挂历挂板（不翻页的部分） ================= */
+.canvas > .stack { margin: auto; display: flex; flex-direction: column; flex: none; }
+.stack .page { flex: none; }
+.piece { position: relative; line-height: 0; flex: none; }
+.piece svg { display: block; width: 100%; height: 100%; }
+.piece.base { box-shadow: 0 12px 30px rgba(60,40,20,.22); border-radius: 0 0 3px 3px; }
+.piece.base::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: linear-gradient(rgba(40,20,10,.22), rgba(40,20,10,0)); pointer-events: none; } /* 内页压在底座上方的阴影 */
+.piece.board { box-shadow: 0 4px 16px rgba(60,40,20,.2); border-radius: 3px 3px 0 0; }
+.strip-row { justify-content: flex-end; }

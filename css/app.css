@@ -696,3 +696,5 @@ body.folded .fold { background: var(--wine-1); border-color: var(--wine-1); colo
   .mt-row { grid-template-columns: 3em minmax(0, 1fr); }
   .mt-row input[data-j="1"] { grid-column: 2; }
 }
+/* 首屏：痛点句用香槟金加重 */
+.hero .lead b { color: var(--gold); font-weight: 600; display: block; margin-top: 6px; }

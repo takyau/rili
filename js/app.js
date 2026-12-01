@@ -805,6 +805,37 @@
   }
   let wasMobile = mobileUI();
   window.addEventListener('resize', () => { const m = mobileUI(); if (m !== wasMobile) { wasMobile = m; setFold(m, false); } });
+  // 电脑：每组标题那条金线末端一个淡淡的「‹」，点了收起（再点竖栏当前项也可以）
+  document.querySelectorAll('#panel .step > h2').forEach((h) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'panel-fold'; b.title = '收起设置'; b.setAttribute('aria-label', '收起设置');
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>';
+    b.addEventListener('click', () => setFold(true)); h.append(b);
+  });
+  // 手机：按住抽屉顶部（小横条、标题一带）往下拖就收起；拖不到三分之一会弹回去
+  {
+    const pnl = $('panel'); let dr = null;
+    pnl.addEventListener('touchstart', (e) => {
+      if (!mobileUI() || document.body.classList.contains('folded') || e.touches.length !== 1) return;
+      const y = e.touches[0].clientY, top = pnl.getBoundingClientRect().top;
+      if (y - top > 64 && pnl.scrollTop > 0) return;     // 内容区：滚到最顶时也能往下拖
+      if (y - top > 64 && e.target.closest('input, select, textarea, button, label, summary, .size, .layouts, .seg, .swatches, .strip-colors')) return;
+      dr = { y0: y, t0: performance.now(), dy: 0, h: pnl.offsetHeight };
+    }, { passive: true });
+    pnl.addEventListener('touchmove', (e) => {
+      if (!dr) return;
+      dr.dy = Math.max(0, e.touches[0].clientY - dr.y0);
+      if (dr.dy > 4) { e.preventDefault(); pnl.style.transition = 'none'; pnl.style.transform = `translateY(${dr.dy}px)`; }
+    }, { passive: false });
+    const end = () => {
+      if (!dr) return;
+      const v = dr.dy / Math.max(1, performance.now() - dr.t0); // 像素 / 毫秒
+      const close = dr.dy > dr.h * 0.33 || (v > 0.6 && dr.dy > 30);
+      pnl.style.transition = ''; pnl.style.transform = '';
+      if (close) setFold(true);
+      dr = null;
+    };
+    pnl.addEventListener('touchend', end); pnl.addEventListener('touchcancel', end);
+  }
   /** 文字页里的折叠项：一次只展开一项；收着时右边显示当前状态 */
   document.querySelectorAll('#panel .fold-row').forEach((d) => d.addEventListener('toggle', () => {
     if (d.open) document.querySelectorAll('#panel .fold-row').forEach((o) => { if (o !== d) o.open = false; });

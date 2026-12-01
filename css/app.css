@@ -1259,3 +1259,17 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .toast[hidden] { display: none; }
 .toast .toast-act { border: 0; background: rgba(255,255,255,.14); color: #F1D29B; font: inherit; font-size: 17px; padding: 4px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .toast .toast-act:hover { background: rgba(255,255,255,.22); }
+
+/* 抽屉标题末端的「‹」收起：平时很淡，鼠标进抽屉才清楚（只在电脑上） */
+.panel-fold { flex: none; width: 34px; height: 34px; margin: -6px -10px -6px 2px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--faint); cursor: pointer; opacity: .45; transition: opacity .2s, background .15s, color .15s; }
+.panel-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.workspace .panel:hover .panel-fold { opacity: .9; }
+.panel-fold:hover { background: rgba(123,26,44,.06); color: var(--wine-1); opacity: 1; }
+.panel-fold:focus-visible { outline: 2px solid var(--wine-1); opacity: 1; }
+@media (max-width: 900px) {
+  .panel-fold { display: none; }
+  .sheet-grip { width: 44px; height: 5px; margin: 0 auto; position: relative; }
+  .sheet-grip::after { content: ""; position: absolute; left: -40px; right: -40px; top: -14px; bottom: -14px; } /* 手指好按到 */
+}
+.workspace .panel .step > h2::after { order: 1; }
+.workspace .panel .step > h2 .panel-fold { order: 2; }

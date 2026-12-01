@@ -188,6 +188,25 @@ for (const paper of papers) for (const [cn, c] of Object.entries(STRIPS)) for (c
   if (withLogo && !(r.report.logo && r.report.logo.inStrip)) stProblems.push(`${where} 标志没有放上`);
   if (withQr && r.report.qr && r.report.qr.w < 15) stProblems.push(`${where} 二维码只有 ${r.report.qr.w} 毫米，太小`);
 }
+// 3) 福牌挂历：上牌、下牌（含整块印刷版），各种企业信息内容 × 标志 / 二维码 × 年份
+for (const [cn, c] of Object.entries(STRIPS)) for (const withLogo of [false, true]) for (const withQr of [false, true]) for (const on of [false, true]) for (const year of [2027, 2030]) for (const font of ['song', 'hei', 'kai']) {
+  const s = { ...base, paper: 'wallFu', font, year, strip: { on, style: 'wine', ...c } };
+  const ctx = { collect: true, logo: withLogo ? () => ({ w: 1600, h: 400, previewUrl: 'x' }) : null, qr: withQr ? () => ({ w: 600, h: 600, previewUrl: 'x' }) : null };
+  for (const [id, full] of [['fuTop', false], ['fuBottom', false], ['fuBottom', true]]) {
+    const r = L.renderPiece(s, id, ctx, full); stChecked++;
+    const where = `福牌挂历${id === 'fuTop' ? '上牌' : full ? '下牌（整块）' : '下牌'}|${cn}${withLogo ? '+标志' : ''}${withQr ? '+码' : ''}|${on ? '有' : '无'}企业信息|${year}|${font}`;
+    if (r.report.violations.length) { stProblems.push(`${where} 越界：${r.report.violations[0].str}`); continue; }
+    const e = 0.05, H = r.size.h;
+    const boxes = [...r.report.texts.filter((t) => t.role && t.role.startsWith('strip')), ...(r.report.logo ? [{ str: '标志', ...r.report.logo }] : []), ...(r.report.qr ? [{ str: '二维码', ...r.report.qr }] : [])];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i], b = boxes[j];
+      if (a.x < b.x + b.w - e && a.x + a.w > b.x + e && a.y < b.y + b.h - e && a.y + a.h > b.y + e) { stProblems.push(`${where} 「${a.str}」与「${b.str}」重叠`); i = boxes.length; break; }
+    }
+    if (id === 'fuBottom') for (const b of boxes) if (b.y < H - 100 - e) stProblems.push(`${where} 「${b.str}」跑到内页覆盖的区域`);
+    if (withQr && on && id === 'fuBottom' && r.report.qr && r.report.qr.w < 15) stProblems.push(`${where} 二维码太小`);
+    if (id === 'fuTop' && !r.report.texts.some((t) => t.str === '福')) stProblems.push(`${where} 没有福字`);
+  }
+}
 console.log(`\n底座 / 挂板检查 ${stChecked} 件，问题 ${stProblems.length} 处；${JSON.stringify(stInfo)}；公司名称最小 ${minNamePt}pt`);
 for (const p of stProblems.slice(0, 12)) console.log('   ', p);
 if (stProblems.length) fail++;

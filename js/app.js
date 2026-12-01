@@ -9,7 +9,7 @@
   const STORE_KEY = 'rlgf.settings.v3';
 
   /* ================= 设置与旧缓存清理 ================= */
-  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45] };
+  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
     year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
@@ -155,12 +155,12 @@
     for (const [k, p] of Object.entries(L.PAPERS)) {
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
       const sc = 40 / Math.max(p.w, p.h);
-      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span><b>${p.name}</b><small>${p.w / 10}×${p.h / 10} 厘米</small></span>`;
+      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span><b>${p.name}</b><small>${p.card || `${p.w / 10}×${p.h / 10}`} 厘米</small></span>`;
       b.title = p.note; sz.appendChild(b);
     }
     sz.addEventListener('click', (e) => {
       const b = e.target.closest('.size'); if (!b || b.dataset.v === state.paper) return;
-      state.paper = b.dataset.v; [state.imgPos, state.imgRatio] = RECOMMEND[state.paper]; onChange('paper');
+      state.paper = b.dataset.v; [state.imgPos, state.imgRatio] = RECOMMEND[state.paper] || ['top', 0.45]; onChange('paper');
     });
     syncers.push(() => sz.querySelectorAll('.size').forEach((b) => b.classList.toggle('on', b.dataset.v === state.paper)));
 
@@ -213,7 +213,8 @@
       const st = state.strip; $('stripOn').checked = st.on; $('stripBody').hidden = !st.on;
       [['stName', 'name'], ['stSlogan', 'slogan'], ['stPhone', 'phone'], ['stAddr', 'addr']].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = st[k]; });
       $('stStyle').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.style));
-      $('stripHint').textContent = L.PAPERS[state.paper].kind === 'wall' ? '印在挂历顶部的挂板上，内页保持干净' : '印在台历底座正面，内页保持干净';
+      const PP = L.PAPERS[state.paper];
+      $('stripHint').textContent = PP.fu ? '印在下牌（月历下方的广告位），内页保持干净' : PP.kind === 'wall' ? '印在挂历顶部的挂板上，内页保持干净' : '印在台历底座正面，内页保持干净';
     });
     // 二维码（印在信息条右侧）
     $('qrAdd').addEventListener('click', () => $('qrFile').click());
@@ -366,6 +367,19 @@
       if (i + 1 < ps.length) html += v3Sheet('next', ps[i + 1], TILT, 1);
       html += v3Sheet('cur', ps[i], TILT, 2);
       if (i > 0) html += v3Sheet('prev', ps[i - 1], 360 - TILT, -1.5);
+    } else if (P.fu) {
+      // 福牌挂历：上牌在上（顶部挂钩），月历订在下牌顶部（钉条），下牌比内页长，露出的一截是广告位；翻页往上翻到下牌后面
+      const FU = L.FU, top = FU.top, botH = Hp + FU.band;
+      V3.k = Math.min(sw * (sw < 600 ? 0.62 : 0.4) / W, sh * 0.8 / (top + botH + 12)); V3.c = (botH - top) * V3.k / 2;
+      const up = L.renderPiece(state, 'fuTop', { preview: true, trimView: true, logo: logoRec, qr: qrRec });
+      const low = L.renderPiece(state, 'fuBottom', { preview: true, trimView: true, logo: logoRec, qr: qrRec }, true);
+      html += `<div class="v3-panel fu-top" style="width:${v3px(W)};height:${v3px(top)};left:${v3px(-W / 2)};top:${v3px(-top)}"><div class="v3-f">${up.svg}</div><div class="v3-b"></div></div>`;
+      html += `<div class="v3-hook" style="top:${(-top * V3.k - 26).toFixed(1)}px"></div>`;
+      html += `<div class="v3-panel fu-bottom" style="width:${v3px(W)};height:${v3px(botH)};left:${v3px(-W / 2)};transform:translateZ(-3px)"><div class="v3-f">${low.svg}</div><div class="v3-b"></div></div>`;
+      if (i + 1 < ps.length) html += v3Sheet('next', ps[i + 1], 0, -1);
+      html += v3Sheet('cur', ps[i], 0, 0);
+      if (i > 0) html += v3Sheet('prev', ps[i - 1], 358, -5);
+      html += `<div class="v3-clip" style="width:${v3px(W * 0.96)};left:${v3px(-W * 0.48)}"></div>`;
     } else {
       V3.k = Math.min(sw * (sw < 600 ? 0.8 : 0.62) / W, sh * 0.74 / (Hp + Hs + 10)); V3.c = (Hp - Hs) * V3.k / 2;
       if (pr) html += `<div class="v3-panel board" style="width:${v3px(W)};height:${v3px(Hs)};left:${v3px(-W / 2)};top:${v3px(-Hs)}"><div class="v3-f">${pr.svg}</div><div class="v3-b"></div></div>`;
@@ -376,13 +390,13 @@
     }
     // 顶部双线圈（前后各一条，转到背面也看得到）
     const coil = (ry) => `<div class="v3-coil" style="width:${v3px(W * 0.94)};left:${v3px(-W * 0.47)};transform:rotateX(${desk ? 0 : 0}deg) rotateY(${ry}deg) translateZ(3px)"></div>`;
-    html += coil(0) + coil(180);
+    if (!P.fu) html += coil(0) + coil(180);
     $('v3dObj').innerHTML = html;
     $('v3dObj').classList.toggle('wall', !desk);
     v3Apply();
     $('v3dLabel').textContent = `${ps[i].label}　${i + 1} / ${ps.length}`;
     $('v3dPrev').disabled = i === 0; $('v3dNext').disabled = i >= ps.length - 1;
-    $('v3dHint').textContent = desk ? '拖动旋转 · 点页面，翻到支架背面' : '拖动旋转 · 点页面，往上翻过顶部';
+    $('v3dHint').textContent = desk ? '拖动旋转 · 点页面，翻到支架背面' : P.fu ? '拖动旋转 · 点页面，往上翻到下牌后面' : '拖动旋转 · 点页面，往上翻过顶部';
   }
   function v3Apply() { $('v3dObj').style.transform = `rotateX(${V3.rx}deg) rotateY(${V3.ry}deg) translateY(${-V3.c}px)`; }
   function flip3d(dir) {
@@ -549,7 +563,7 @@
     syncers.forEach((f) => f());
     if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; renderAll(); }); }
   }
-  let mainReport = null, pieceReport = null; const filmReports = [];
+  let mainReport = null, pieceReports = []; const filmReports = [];
   function renderAll() { renderMain(); renderFilm(); updateInfo(); }
   function renderMain() {
     hidePop();
@@ -557,21 +571,25 @@
     const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main' });
     mainReport = r;
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
-    // 企业信息条印在不翻页的部分：台历画在页面下方（底座），挂历画在页面上方（挂板）
+    // 不随翻页的部件（台历底座、挂板、福牌挂历的上牌和下牌）：画在页面上方 / 下方，像实物一样分开
     const stack = document.createElement('div'); stack.className = 'stack'; stack.append(div);
-    pieceReport = null;
-    if (state.strip.on) {
-      const pr = L.renderStripPiece(state, { preview: true, trimView: true, logo: logoRec, qr: qrRec });
-      pieceReport = pr;
-      const pd = document.createElement('div'); pd.className = 'piece ' + pr.piece.kind; pd.innerHTML = pr.svg;
-      // 实物示意：台历底座与内页留缝、微微后仰；挂历挂板与内页之间画出线圈。旁边一行小字说明不随翻页
+    pieceReports = []; const P = L.PAPERS[state.paper];
+    const defs = L.piecesFor(state);
+    for (const d of defs) {
+      const pr = L.renderPiece(state, d.id, { preview: true, trimView: true, logo: logoRec, qr: qrRec });
+      pieceReports.push({ def: d, r: pr });
+      const pd = document.createElement('div'); pd.className = 'piece ' + d.id; pd.innerHTML = pr.svg; pd.dataset.h = pr.size.th;
+      if (d.pos === 'above') {
+        stack.prepend(pd);
+        if (d.id === 'board') { const coil = document.createElement('div'); coil.className = 'coil'; pd.after(coil); }
+        if (d.id === 'fuTop') { const clip = document.createElement('div'); clip.className = 'clip'; pd.after(clip); }
+      } else stack.append(pd);
+    }
+    if (defs.length) {
       const note = document.createElement('div'); note.className = 'piece-note';
-      note.textContent = pr.piece.kind === 'board' ? '挂板 · 不随内页翻动' : '台历底座 · 不随内页翻动';
-      if (pr.piece.kind === 'board') {
-        const coil = document.createElement('div'); coil.className = 'coil';
-        stack.prepend(note, pd, coil);
-      } else stack.append(pd, note);
-      stack.classList.add('has-' + pr.piece.kind);
+      note.textContent = P.fu ? '上牌、下牌 · 不随内页翻动' : defs[0].id === 'board' ? '挂板 · 不随内页翻动' : '台历底座 · 不随内页翻动';
+      if (defs.every((d) => d.pos === 'above')) stack.prepend(note); else stack.append(note);
+      stack.classList.add('has-' + (P.fu ? 'fu' : defs[0].id));
     }
     $('canvas').replaceChildren(stack);
     fitMain();
@@ -579,8 +597,8 @@
   function fitMain() {
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;
     const { tw, th } = mainReport.size; const cs = getComputedStyle(cv);
-    const ph = pieceReport ? pieceReport.size.th : 0, tot = th + ph;
-    const extra = pieceReport ? (pieceReport.piece.kind === 'board' ? 48 : 46) : 0; // 说明文字、缝隙、线圈占的像素
+    const ph = pieceReports.reduce((a, p) => a + p.r.size.th, 0), tot = th + ph;
+    const extra = pieceReports.length ? 34 + (cv.querySelector('.coil') ? 14 : 0) + (cv.querySelector('.clip') ? 8 : 0) + (cv.querySelector('.piece.base') ? 12 : 0) : 0; // 说明文字、缝隙、线圈占的像素
     const aw = cv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const mobile = window.innerWidth <= 900;
@@ -590,7 +608,7 @@
     cv.style.height = mobile ? Math.ceil(w0 * tot / tw + extra + padV) + 'px' : '';
     const w = w0 * view; // 放大查看：只放大显示，台历本身不变
     page.style.width = w + 'px'; page.style.height = (w * th / tw) + 'px';
-    const pc = cv.querySelector('.piece'); if (pc) { pc.style.width = w + 'px'; pc.style.height = (w * ph / tw) + 'px'; }
+    cv.querySelectorAll('.piece').forEach((pc) => { pc.style.width = w + 'px'; pc.style.height = (w * +pc.dataset.h / tw) + 'px'; });
     cv.classList.toggle('zoomed', view > 1);
   }
 
@@ -697,7 +715,7 @@
 
   function updateInfo() {
     const ps = pages(); const pg = curPage(); const P = L.PAPERS[state.paper];
-    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? '台历' : '年历'} · ${pg.label}</b><small>${P.name} ${P.w}×${P.h} 毫米</small>`;
+    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · ${pg.label}</b><small>${P.name} ${P.w}×${P.h} 毫米</small>`;
     $('prev').disabled = state.page <= 0; $('next').disabled = state.page >= ps.length - 1;
     $('imgControls').style.display = state.imgPos === 'none' ? 'none' : '';
     const rec = resolveImg(pg.key);
@@ -733,12 +751,17 @@
       if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
     }
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
-    if (state.strip.on) {
-      const pr = pieceReport || L.renderStripPiece(state, { logo: logoRec, qr: qrRec }); const rp = pr.report;
-      items.push(['ok', `企业信息印在${pr.piece.kind === 'base' ? '台历底座' : '挂历挂板'}上（${pr.piece.W}×${Math.round(pr.piece.h)} 毫米），内页保持干净`]);
-      if (rp.stripDropped) items.push(['warn', `${pr.piece.name}放不下${rp.stripDropped.join('和')}，已省略；可以缩短文字`]);
-      if (rp.qr) items.push([rp.qr.w < 15 ? 'warn' : 'ok', `二维码约 ${Math.round(rp.qr.w)} 毫米${rp.qr.w < 15 ? '，偏小，扫码可能不灵' : '，扫码清楚'}`]);
-      if (!state.strip.name && !state.strip.phone) items.push(['warn', '企业信息还没填公司名称和电话']);
+    if (state.strip.on || L.PAPERS[state.paper].fu) {
+      const P = L.PAPERS[state.paper];
+      const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
+      if (P.fu) items.push(['ok', '福牌挂历：上牌福牌 + 12 张月历 + 下牌广告位，成品约 42×76 厘米（以印厂为准）']);
+      for (const { def, r } of prs) {
+        const rp = r.report;
+        if (state.strip.on && (def.id === 'base' || def.id === 'board' || def.id === 'fuBottom')) items.push(['ok', `企业信息印在${def.id === 'base' ? '台历底座' : def.id === 'board' ? '挂历挂板' : '下牌广告位'}上，内页保持干净`]);
+        if (rp.stripDropped) items.push(['warn', `${def.name}放不下${rp.stripDropped.join('和')}，已省略；可以缩短文字`]);
+        if (rp.qr) items.push([rp.qr.w < 15 ? 'warn' : 'ok', `二维码约 ${Math.round(rp.qr.w)} 毫米${rp.qr.w < 15 ? '，偏小，扫码可能不灵' : '，扫码清楚'}`]);
+      }
+      if (state.strip.on && !state.strip.name && !state.strip.phone) items.push(['warn', '企业信息还没填公司名称和电话']);
     }
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
@@ -1444,9 +1467,11 @@
   const DG = [{ v: 2560, name: '标准', note: '长边 2560 像素，公众号、朋友圈都清楚' }, { v: 3840, name: '4K', note: '长边 3840 像素，适合电脑大屏、4K 壁纸' }];
   function dgGeom(withStrip) {
     const r0 = L.renderPage(state, pages()[0], { preview: false, trimView: true });
-    const pc = withStrip ? L.stripPiece(state) : null;
-    const tw = r0.size.tw, th = r0.size.th, ph = pc ? pc.h : 0;
-    return { tw, th, ph, board: pc && pc.kind === 'board', longMm: Math.max(tw, th + ph) };
+    const defs = withStrip ? L.piecesFor(state) : [];
+    const tw = r0.size.tw, th = r0.size.th;
+    const above = defs.filter((d) => d.pos === 'above'), below = defs.filter((d) => d.pos === 'below');
+    const ph = defs.reduce((a, d) => a + d.h, 0);
+    return { tw, th, ph, above, below, longMm: Math.max(tw, th + ph) };
   }
   /** 某个清晰度下，哪些页的照片不够清楚（照片像素 / 印在图上的大小） */
   function dgLowPhotos(longPx, withStrip) {
@@ -1455,8 +1480,8 @@
   }
   function digitalDialog() {
     const ps = pages(); const cur = curPage();
-    const o = { size: 2560, scope: ps.length > 1 ? 'all' : 'cur', strip: state.strip.on };
-    const pcName = state.strip.on ? L.stripPiece(state).name.replace('广告位', '') : '';
+    const o = { size: 2560, scope: ps.length > 1 ? 'all' : 'cur', strip: L.piecesFor(state).length > 0 };
+    const pcDefs = L.piecesFor(state); const pcName = pcDefs.map((d) => d.name.replace('广告位', '')).join('、');
     const sizeTip = () => {
       const low = dgLowPhotos(o.size, o.strip); const d = DG.find((x) => x.v === o.size);
       const low4k = dgLowPhotos(3840, o.strip);
@@ -1473,7 +1498,7 @@
       <div class="opt"><span>清晰度</span><div class="seg" id="dgSize">${DG.map((d) => `<button type="button" data-v="${d.v}">${d.name}</button>`).join('')}</div></div>
       <p class="tip" id="dgTip"></p>
       ${ps.length > 1 ? `<div class="opt"><span>导出</span><div class="seg" id="dgScope"><button type="button" data-v="all">全部 ${ps.length} 张</button><button type="button" data-v="cur">只要「${cur.label}」</button></div></div>` : ''}
-      ${state.strip.on ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="dgStrip" checked><i aria-hidden="true"></i>每张带上企业信息（${pcName}）</label>` : ''}
+      ${pcDefs.length ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="dgStrip" checked><i aria-hidden="true"></i>每张带上${pcName}</label>` : ''}
       <div class="progress" id="dgBar" hidden><i></i></div><p class="hint" id="dgMsg"></p>`,
       [['取消', 'ghost', () => { if (!busy) closeModal(); }], ['开始导出', 'primary', (e) => { e.target.disabled = true; digitalExport(o); }]]);
     $('dgSize').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; o.size = +b.dataset.v; syncSeg(); sizeTip(); };
@@ -1490,14 +1515,18 @@
       await ensureExportUrls(ps);
       const g = dgGeom(o.strip); const k = o.size / g.longMm; const dpi = k * 25.4;
       const pxW = Math.round(g.tw * k), pagePxH = Math.round(g.th * k), piecePxH = Math.round(g.ph * k);
-      const piece = o.strip ? L.renderStripPiece(state, { preview: false, trimView: true, logo: logoRec, qr: qrRec, px: dpi }).svg : null;
+      const pieceSvg = (d) => ({ svg: L.renderPiece(state, d.id, { preview: false, trimView: true, logo: logoRec, qr: qrRec, px: dpi }).svg, h: Math.round(d.h * k) });
+      const above = g.above.map(pieceSvg), below = g.below.map(pieceSvg);
       const files = [];
       for (let i = 0; i < ps.length; i++) {
         const pg = ps[i];
         setP(i / ps.length, `正在生成 ${pg.label}（${i + 1}/${ps.length}）…`);
         const svg = L.renderPage(state, pg, exportCtx(pg, { px: dpi, trimView: true })).svg;
-        const layers = !piece ? [{ svg, y: 0, h: pagePxH }] : g.board ? [{ svg: piece, y: 0, h: piecePxH }, { svg, y: piecePxH, h: pagePxH }] : [{ svg, y: 0, h: pagePxH }, { svg: piece, y: pagePxH, h: piecePxH }];
-        const blob = await X.composeJpeg(layers, pxW, pagePxH + piecePxH, 0.92);
+        const layers = []; let y = 0;
+        for (const p of above) { layers.push({ svg: p.svg, y, h: p.h }); y += p.h; }
+        layers.push({ svg, y, h: pagePxH }); y += pagePxH;
+        for (const p of below) { layers.push({ svg: p.svg, y, h: p.h }); y += p.h; }
+        const blob = await X.composeJpeg(layers, pxW, y, 0.92);
         const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? '全年' : String(pg.month).padStart(2, '0') + '月';
         files.push({ name: `${workName()}_${tag}.jpg`, data: blob });
       }
@@ -1536,17 +1565,19 @@
     const P = L.PAPERS[state.paper]; const ps = pages();
     const top = Math.max(state.margin, P.bindSafe);
     return [
-      ['作品', `${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'}（${P.name}）`],
+      ['作品', `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}（${P.name}）`],
       ['成品尺寸', `${P.w} × ${P.h} 毫米`],
       ['文件尺寸', `${P.w + 6} × ${P.h + 6} 毫米（四边各含 3 毫米出血），页面外侧带裁切线`],
-      ['页数', state.mode === 'set' ? `${ps.length} 页：封面 + 1–12 月，单面印刷` : '1 页，单面印刷'],
+      ['页数', state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
       ['色彩', 'CMYK；黑色、灰色文字为单色黑（K），总墨量不超过 200%'],
       ['分辨率', `${state.dpi} DPI`],
-      ['装订', state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
-      ['建议纸张', P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
-      ...(state.strip.on ? [[P.kind === 'wall' ? '挂板' : '底座广告位', P.kind === 'wall'
-        ? `另附「挂板」印刷文件：${L.stripPiece(state).W}×${Math.round(L.stripPiece(state).h)} 毫米（含出血另加 3 毫米），裱灰板后装在挂历顶部；顶部中央留挂钩孔，底部 ${P.bindSafe} 毫米内为装订孔区，无文字`
-        : `另附「底座广告位」印刷文件：${L.stripPiece(state).W}×${Math.round(L.stripPiece(state).h)} 毫米（含出血另加 3 毫米），印在三角底座正面下方、内页下沿以下的位置`]] : []),
+      ['装订', P.fu ? `12 张月历订在下牌顶部（钉条或胶圈），往上翻；距顶边 ${top} 毫米内无文字。上牌与下牌之间用挂绳或铆钉连接，上牌顶部挂钩` : state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
+      ['建议纸张', P.fu ? '内页 105–157 克铜版纸（银行规格 105 克）；上牌、下牌灰板裱糊' : P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
+      ...L.piecesFor(state).map((d) => [d.name, d.id === 'base'
+        ? `另附「底座广告位」印刷文件：${d.W}×${Math.round(d.h)} 毫米（含出血另加 3 毫米），印在三角底座正面下方、内页下沿以下的位置`
+        : d.id === 'board' ? `另附「挂板」印刷文件：${d.W}×${Math.round(d.h)} 毫米（含出血另加 3 毫米），裱灰板后装在挂历顶部；顶部中央留挂钩孔，底部 ${P.bindSafe} 毫米内为装订孔区，无文字`
+        : d.id === 'fuTop' ? `另附「上牌（福牌）」印刷文件：${d.W}×${Math.round(d.printH)} 毫米（含出血另加 3 毫米），裱灰板（银行规格约 1400 克）；顶部中央留挂钩孔`
+        : `另附「下牌」印刷文件：${d.W}×${Math.round(d.printH)} 毫米（含出血另加 3 毫米），裱灰板（银行规格约 1200 克）；月历内页订在下牌顶部，下方露出的 ${d.W}×${Math.round(d.h)} 毫米为广告位`]),
       ['色彩提示', '本文件为通用 CMYK 转换，未嵌入 ICC。对颜色要求高时，请印厂先出数码样确认'],
       ['出品', '日历工房（theubai.cn/rili/）· UBAI 构建部 构建 × UBAI 飞脚制作部 设计']
     ];
@@ -1582,13 +1613,13 @@
       const spec = pressSpec();
       const note = `日历工房 · 印刷说明\r\n\r\n${spec.map(([k, v]) => `${k}：${v}`).join('\r\n')}\r\n\r\n文件：印刷文件.pdf（每页已设置 TrimBox 成品框与 BleedBox 出血框）\r\n生成日期：${new Date().toLocaleDateString('zh-CN')}\r\n`;
       const files = [{ name: `${workName()}_印刷文件.pdf`, data: pdf }];
-      if (state.strip.on) { // 底座 / 挂板：单独一份印刷文件（成品尺寸不同）
-        setP(0.98, '正在生成底座 / 挂板…');
-        const pr = L.renderStripPiece(state, { preview: false, logo: logoRec, qr: qrRec, px: dpi });
+      for (const d of L.piecesFor(state)) { // 底座 / 挂板 / 上牌 / 下牌：各自单独一份印刷文件（成品尺寸不同）
+        setP(0.98, `正在生成${d.name}…`);
+        const pr = L.renderPiece(state, d.id, { preview: false, logo: logoRec, qr: qrRec, px: dpi }, true);
         const pxW = Math.round(pr.size.fullW / 25.4 * dpi), pxH = Math.round(pr.size.fullH / 25.4 * dpi);
         const jpg = await PR.encodeCmykJpeg(await PR.rasterize(pr.svg, pxW, pxH), 92);
-        const slug = await PR.makeSlug(`${workName()} · ${pr.piece.name}　成品 ${pr.piece.W}×${Math.round(pr.piece.h)} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI`, pr.piece.W - 12);
-        files.push({ name: `${workName()}_${pr.piece.name}.pdf`, data: PR.buildPdf([{ jpg, pxW, pxH, slug }], { trimW: pr.piece.W, trimH: pr.piece.h, bleed: 3, title: `${workName()} ${pr.piece.name}` }) });
+        const slug = await PR.makeSlug(`${workName()} · ${d.name}　成品 ${d.W}×${Math.round(pr.size.h)} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI`, d.W - 12);
+        files.push({ name: `${workName()}_${d.name.replace(/[（）]/g, '')}.pdf`, data: PR.buildPdf([{ jpg, pxW, pxH, slug }], { trimW: d.W, trimH: pr.size.h, bleed: 3, title: `${workName()} ${d.name}` }) });
       }
       files.push({ name: '印刷说明.txt', data: '﻿' + note });
       const zip = await X.makeZip(files);

@@ -22,7 +22,9 @@
     deskS: { name: '小台历 · 横', w: 180, h: 120, kind: 'desk', bindSafe: 12, note: '小巧，适合礼赠' },
     deskP: { name: '台历 · 竖', w: 140, h: 210, kind: 'desk', bindSafe: 13, note: '竖版桌面台历' },
     wallA4: { name: 'A4 挂历', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },
-    wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '大号挂历，远看清晰' }
+    wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '大号挂历，远看清晰' },
+    // 福牌挂历（大六开）：上牌福牌 + 12 张月历订在下牌上 + 下牌广告位。成品约 42×76 厘米（银行采购规格），内页尺寸以印厂为准
+    wallFu: { name: '福牌挂历', w: 420, h: 390, card: '42×76', kind: 'wall', fu: true, bindSafe: 15, note: '银行、企业常用：成品约 42×76 厘米（上牌 27 + 内页 39 + 下牌广告 10），以印厂为准' }
   };
 
   const BLEED = 3; // 印刷标准出血
@@ -295,7 +297,7 @@
     if (!color) B.raw(`<rect x="1.5" y="${f2(y0 + 1.5)}" width="${f2(W - 3)}" height="${f2(h - 3)}" fill="none" stroke="${th.accent}" stroke-width="0.4"/>`);
     const fgName = color ? (STRIP_NAME_GOLD[st.style] ? '#F6DCA0' : '#FFFFFF') : th.accent;
     const fgText = color ? '#FFFFFF' : th.sub;
-    const m = clamp(+s.margin || 10, 5, 40);
+    const m = info.marginX || clamp(+s.margin || 10, 5, 40);
     // 文字离裁切边至少 3.5 毫米；挂板顶部让出挂钩孔、底部让出装订孔
     const topPad = Math.max(clamp(h * 0.16, 2.5, 8), info.topSafe || 0), botSafe = Math.max(clamp(h * 0.16, 3.5, 8), info.botSafe || 0);
     const box = { x: m, y: y0 + topPad, w: W - 2 * m, h: h - topPad - botSafe };
@@ -425,6 +427,7 @@
    */
   function stripPiece(s) {
     const P = PAPERS[s.paper] || PAPERS.deskL; const W = P.w;
+    if (P.fu) return { kind: 'fu', name: '下牌广告位', W, h: FU.band, topSafe: 15, botSafe: 15 };
     if (P.kind === 'wall') { const h = clamp(W * 0.2, 36, 80); return { kind: 'board', name: '挂板', W, h, topSafe: 10, botSafe: P.bindSafe }; }
     return { kind: 'base', name: '底座广告位', W, h: clamp(W * 0.146, 25, 40), topSafe: 0, botSafe: 0 };
   }
@@ -445,6 +448,58 @@
     const size = ctx.px ? `width="${Math.round(vw / 25.4 * ctx.px)}" height="${Math.round(vh / 25.4 * ctx.px)}"` : ctx.preview ? '' : `width="${f2(vw)}mm" height="${f2(vh)}mm"`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" ${size} viewBox="${vx} ${vx} ${f2(vw)} ${f2(vh)}" text-rendering="geometricPrecision" overflow="hidden">${B.out.join('')}</svg>`;
     return { svg, report: B.report, piece: pc, size: { w: W, h, bleed, tw: vw, th: vh, fullW: W + 2 * bleed, fullH: h + 2 * bleed } };
+  }
+
+  /* ---------- 福牌挂历：上牌（福牌）、下牌（广告位） ---------- */
+  const FU = { top: 270, band: 100 };
+  const fuColor = (s) => { const st = s.strip || {}; return st.on && st.style !== 'light' && STRIP_COLORS[st.style] ? STRIP_COLORS[st.style] : STRIP_COLORS.wine; };
+  function wrapPiece(B, W, h, bleed, ctx, extra) {
+    const tv = !!ctx.trimView;
+    const vx = tv ? 0 : -bleed, vw = tv ? W : W + 2 * bleed, vh = tv ? h : h + 2 * bleed;
+    const size = ctx.px ? `width="${Math.round(vw / 25.4 * ctx.px)}" height="${Math.round(vh / 25.4 * ctx.px)}"` : ctx.preview ? '' : `width="${f2(vw)}mm" height="${f2(vh)}mm"`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" ${size} viewBox="${vx} ${vx} ${f2(vw)} ${f2(vh)}" text-rendering="geometricPrecision" overflow="hidden">${B.out.join('')}</svg>`;
+    return { svg, report: B.report, size: { w: W, h, bleed, tw: vw, th: vh, fullW: W + 2 * bleed, fullH: h + 2 * bleed }, ...extra };
+  }
+  /** 上牌（福牌）：底色 + 金色斗方「福」字 + 年份；顶部中央留挂钩孔 */
+  function renderFuTop(s, ctx = {}) {
+    const P = PAPERS[s.paper]; const W = P.w, h = FU.top, bleed = BLEED;
+    const B = Builder(s, 'fuTop', ctx.collect); const col = fuColor(s), gold = '#F1D29B', goldDeep = '#C9954A';
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${h + 2 * bleed}" fill="${col}"/>`);
+    B.raw(`<rect x="9" y="9" width="${W - 18}" height="${h - 18}" fill="none" stroke="${gold}" stroke-width="0.8" opacity="0.8"/>`);
+    // 斗方（转 45 度的方块）+ 福
+    const cx = W / 2, cy = 116, d = 78; // d = 斗方半对角线
+    B.raw(`<path d="M${cx} ${cy - d} L${cx + d} ${cy} L${cx} ${cy + d} L${cx - d} ${cy} Z" fill="${gold}" stroke="${goldDeep}" stroke-width="1.2"/>`);
+    const fs = 92; B.text(cx, cy + fs * 0.36, '福', fs, { anchor: 'middle', weight: 700, fill: col, bounds: { x: cx - d, y: cy - d, w: 2 * d, h: 2 * d }, role: 'fu' });
+    const yr = `${C.yearCn(s.year)} · ${C.ganzhiYear(s.year)}${C.zodiacOf(s.year)}年`;
+    B.text(cx, 236, yr, 14, { anchor: 'middle', ls: 0.2, fill: gold, bounds: { x: 12, y: 200, w: W - 24, h: h - 212 }, role: 'fu-year' });
+    if (ctx.preview) B.raw(`<circle cx="${cx}" cy="5" r="2.6" fill="#ffffff" opacity="0.55"/>`);
+    return wrapPiece(B, W, h, bleed, ctx, { piece: { id: 'fuTop', W, h } });
+  }
+  /** 下牌：月历订在下牌顶部，下牌露在内页下方的那一条是广告位（宽 350、高 70 左右，银行规格）。full = 整块下牌（印刷用） */
+  function renderFuBottom(s, ctx = {}, full = false) {
+    const P = PAPERS[s.paper]; const W = P.w, band = FU.band, H = full ? P.h + band : band, bleed = BLEED;
+    const B = Builder(s, 'fuBottom', ctx.collect); const col = fuColor(s), gold = '#F1D29B';
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${col}"/>`);
+    if (full && !ctx.preview) B.raw(`<text x="${W / 2}" y="${P.h / 2}" font-size="9" text-anchor="middle" font-family='${B.font.cjk}' fill="#ffffff" opacity="0.35">此区域被月历内页覆盖</text>`);
+    if (s.strip && s.strip.on) drawStrip(B, s, W, H, bleed, { ...ctx, stripInfo: { h: band, kind: 'fu', topSafe: 15, botSafe: 15, marginX: 35, logo: ctx.logo, qr: ctx.qr, tier: tierFor(P.w, P.h).month } });
+    else B.raw(`<rect x="35" y="${f2(H - band + 15)}" width="${W - 70}" height="${band - 30}" fill="none" stroke="${gold}" stroke-width="0.6" opacity="0.7"/>`);
+    return wrapPiece(B, W, H, bleed, ctx, { piece: { id: 'fuBottom', W, h: H } });
+  }
+  /** 不随内页翻动的部件：台历底座、挂板（打开企业信息时），福牌挂历的上牌、下牌（始终有） */
+  function piecesFor(s) {
+    const P = PAPERS[s.paper] || PAPERS.deskL;
+    if (P.fu) return [
+      { id: 'fuTop', pos: 'above', name: '上牌（福牌）', W: P.w, h: FU.top, printH: FU.top },
+      { id: 'fuBottom', pos: 'below', name: '下牌', W: P.w, h: FU.band, printH: FU.band + P.h }
+    ];
+    if (!(s.strip && s.strip.on)) return [];
+    const pc = stripPiece(s);
+    return [{ id: pc.kind, pos: pc.kind === 'board' ? 'above' : 'below', name: pc.name, W: pc.W, h: pc.h, printH: pc.h }];
+  }
+  function renderPiece(s, id, ctx = {}, full = false) {
+    if (id === 'fuTop') return renderFuTop(s, ctx);
+    if (id === 'fuBottom') return renderFuBottom(s, ctx, full);
+    return renderStripPiece(s, ctx);
   }
 
   /** 每月文字：{ t: 主题, s: 一句话 }，都没填则为 null */
@@ -990,9 +1045,10 @@
   /** 整套台历：封面 + 12 个月；年历海报：全年一页 */
   function pagesFor(s) {
     if (s.mode === 'yearOne') return [{ kind: 'year', key: 'year', label: '全年' }];
+    if ((PAPERS[s.paper] || {}).fu) return Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1, key: 'm' + (i + 1), label: (i + 1) + '月' })); // 福牌就是封面
     return [{ kind: 'cover', key: 'cover', label: '封面' }].concat(Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1, key: 'm' + (i + 1), label: (i + 1) + '月' })));
   }
 
 
-  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight, stripPiece, renderStripPiece };
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight, stripPiece, renderStripPiece, piecesFor, renderPiece, FU };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1063,3 +1063,15 @@ html, body { overflow-x: clip; }
   .v3d-sep { display: none; }
 }
 .v3d-x { margin-left: auto; }
+
+/* ================= 福牌挂历：预览与立体 ================= */
+.stack.has-fu .piece.fuTop { box-shadow: 0 4px 14px rgba(40,20,10,.22); border-radius: 3px 3px 0 0; }
+.stack.has-fu .piece.fuBottom { box-shadow: 0 10px 20px -6px rgba(40,20,10,.3); border-radius: 0 0 3px 3px; }
+.stack.has-fu .piece-note { margin-top: 8px; }
+/* 内页顶部的金属钉条 */
+.stack .clip { flex: none; height: 8px; margin: -2px 0 -6px; position: relative; z-index: 2; background: linear-gradient(180deg, #c9c4bb, #8f8a82 55%, #b9b4ab); border-radius: 2px; box-shadow: 0 2px 4px rgba(40,20,10,.25); }
+.v3-clip { position: absolute; top: -4px; height: 9px; transform: translateZ(2px); transform-origin: 50% 0; background: linear-gradient(180deg, #d1ccc3, #8f8a82 55%, #bdb8af); border-radius: 2px; pointer-events: none; }
+.v3-panel.fu-top .v3-f, .v3-panel.fu-bottom .v3-f { background: none; }
+.v3-panel.fu-top .v3-f svg, .v3-panel.fu-bottom .v3-f svg { display: block; width: 100%; height: 100%; }
+.v3-panel.fu-top .v3-b, .v3-panel.fu-bottom .v3-b { background: linear-gradient(180deg, #ddd3c4, #cfc3b1); }
+.v3-panel.fu-top { box-shadow: 0 3px 10px rgba(40,20,10,.2); }

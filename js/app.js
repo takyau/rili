@@ -376,18 +376,34 @@
     const st = $('v3dStage'); const sw = st.clientWidth, sh = st.clientHeight;
     let html = '';
     if (desk) {
-      // 支架正面 = 内页 + 5 毫米留边 + 广告位（银行款：内页 135 + 广告 35 + 5 = 成品 175）；不放企业信息时只留 12 毫米底边
-      const Hf = Hp + (pr ? Hs + 5 : 12); const vis = Hf * Math.cos(t), depth = 2 * Hf * Math.sin(t);
-      V3.k = Math.min(sw * (sw < 600 ? 0.84 : 0.66) / W, sh * 0.6 / vis); V3.c = vis * V3.k / 2;
-      const panel = (cls, tr, inner) => `<div class="v3-panel ${cls}" style="width:${v3px(W)};height:${v3px(Hf)};left:${v3px(-W / 2)};transform:${tr}"><div class="v3-f">${inner}</div><div class="v3-b"></div></div>`;
-      const front = `<div class="v3-board-fill"></div>${pr ? `<div class="v3-strip" style="height:${v3px(Hs)}">${pr.svg}</div>` : ''}`;
-      html += panel('front', `rotateX(${TILT}deg)`, front);
-      html += panel('back', `rotateX(${-TILT}deg) rotateY(180deg)`, '<div class="v3-board-fill"></div>');
-      html += `<div class="v3-floor" style="width:${v3px(W * 1.25)};height:${v3px(depth * 1.9)};left:${v3px(-W * 0.625)};top:${(vis * V3.k - depth * 1.9 * V3.k / 2).toFixed(1)}px"></div>`;
+      /* 照实物（侧面看是个封闭的三角盒）：
+       *   顶部线圈 → 前斜面（内页挂在上面，后仰 TILT 度）→ 底座正面（竖直的一截，广告印在这里）
+       *   → 底面（平放桌上）→ 后斜面 → 回到顶部线圈。翻过去的页挂在后斜面上。
+       * 银行款：内页 135 + 底座正面 35 ≈ 成品 175 高；支架占桌面深度约为高度的 0.41（19.5 厘米高 × 8 厘米深）。 */
+      const Ls = Hp + 3;                          // 前斜面比内页长一点，内页下沿不碰底座
+      const hL = pr ? Hs : 20;                    // 底座正面高度：放企业信息时 = 广告位高度；不放时是一截 2 厘米的白边
+      const yF = Ls * Math.cos(t), zF = Ls * Math.sin(t);
+      const Ht = yF + hL, D = Ht * 0.41;
+      const run = Math.max(D - zF, Ht * 0.12), tb = Math.atan(run / Ht), Lb = Math.hypot(Ht, run);
+      V3.back = 360 - tb * 180 / Math.PI;
+      V3.k = Math.min(sw * (sw < 600 ? 0.84 : 0.62) / W, sh * 0.66 / Ht); V3.c = Ht * V3.k / 2;
+      const k = V3.k, px = (v) => (v * k).toFixed(2) + 'px';
+      const panel = (cls, h, tr, inner = '') => `<div class="v3-panel stand ${cls}" style="width:${px(W)};height:${px(h)};left:${px(-W / 2)};transform:${tr}"><div class="v3-f">${inner}</div><div class="v3-b"></div></div>`;
+      html += panel('front', Ls, `rotateX(${TILT}deg)`);
+      html += panel('lip', hL, `translateY(${px(yF)}) translateZ(${px(zF)})`, pr ? `<div class="v3-strip" style="height:100%">${pr.svg}</div>` : '');
+      html += panel('bottom', zF + run, `translateY(${px(Ht)}) translateZ(${px(zF)}) rotateX(-90deg)`);
+      html += panel('back', Lb, `rotateX(${(-tb * 180 / Math.PI).toFixed(2)}deg) rotateY(180deg)`);
+      const fw = W * 1.2, fd = (zF + run) * 1.8;
+      html += `<div class="v3-floor" style="width:${px(fw)};height:${px(fd)};left:${px(-fw / 2)};top:${px(Ht - fd / 2)};transform:translateZ(${px((zF - run) / 2)}) rotateX(90deg)"></div>`;
       const SH = v3Sheets(), c = SH.cur, L3 = SH.list;
-      if (c + 1 < L3.length) html += v3Sheet('next', L3[c + 1].front, TILT, 1, L3[c + 1].back);
-      html += v3Sheet('cur', L3[c].front, TILT, 2, L3[c].back);
-      if (c > 0) html += v3Sheet('prev', L3[c - 1].front, 360 - TILT, -1.5, L3[c - 1].back);
+      // 后面还没翻的页：叠成一沓，看得出厚度
+      const rest = Math.min(L3.length - c - 1, 6);
+      for (let q = rest; q >= 2; q--) html += `<div class="v3-pg stackp" style="width:${px(W)};height:${px(Hp)};left:${px(-W / 2)};transform:rotateX(${TILT}deg) translateZ(${(q * 0.45).toFixed(2)}px)"><div class="v3-f"></div></div>`;
+      if (c + 1 < L3.length) html += v3Sheet('next', L3[c + 1].front, TILT, 1.2, L3[c + 1].back);
+      html += v3Sheet('cur', L3[c].front, TILT, 3.2, L3[c].back);
+      // 已经翻过去的页：在后斜面上也叠成一沓
+      for (let q = Math.min(c - 1, 6); q >= 1; q--) html += `<div class="v3-pg stackp" style="width:${px(W)};height:${px(Hp)};left:${px(-W / 2)};transform:rotateX(${V3.back}deg) translateZ(${(-0.6 - q * 0.45).toFixed(2)}px)"><div class="v3-f" style="transform:rotateY(180deg)"></div></div>`;
+      if (c > 0) html += v3Sheet('prev', L3[c - 1].front, V3.back, -0.4 - Math.min(c, 7) * 0.45 - 0.6, L3[c - 1].back);
     } else if (P.fu) {
       // 福牌挂历：上牌在上（顶部挂钩），月历订在下牌顶部（钉条），下牌比内页长，露出的一截是广告位；翻页往上翻到下牌后面
       const FU = L.FU, top = FU.top, botH = Hp + FU.band;
@@ -409,9 +425,18 @@
       html += v3Sheet('cur', ps[i], 0, 0);
       if (i > 0) html += v3Sheet('prev', ps[i - 1], 358, -2.5);
     }
-    // 顶部双线圈（前后各一条，转到背面也看得到）
-    const coil = (ry) => `<div class="v3-coil" style="width:${v3px(W * 0.94)};left:${v3px(-W * 0.47)};transform:rotateX(${desk ? 0 : 0}deg) rotateY(${ry}deg) translateZ(3px)"></div>`;
-    if (!P.fu) html += coil(0) + coil(180);
+    // 顶部双线圈（W 圈）：一圈圈包住顶边，从哪个角度看都是圆的。孔距 8.47 毫米（3:1），每孔两根线
+    if (!P.fu) {
+      const k = V3.k, pitch = 8.47, n = Math.floor((W - 16) / pitch), cw = (n - 1) * pitch + 3.2, r = desk ? 4.8 : 4.2, N = 14;
+      const fh = 2 * r * Math.tan(Math.PI / N) * k + 0.6;
+      const bg = `repeating-linear-gradient(90deg, var(--wire) 0 ${(1.1 * k).toFixed(2)}px, transparent ${(1.1 * k).toFixed(2)}px ${(2.1 * k).toFixed(2)}px, var(--wire) ${(2.1 * k).toFixed(2)}px ${(3.2 * k).toFixed(2)}px, transparent ${(3.2 * k).toFixed(2)}px ${(pitch * k).toFixed(2)}px)`;
+      let rings = '';
+      for (let q = 0; q < N; q++) {
+        const a = q * 360 / N, lit = 0.62 + 0.38 * Math.cos((a - 20) * Math.PI / 180);
+        rings += `<i style="height:${fh.toFixed(2)}px;top:${(-fh / 2).toFixed(2)}px;background:${bg};--wire:hsl(40 8% ${Math.round(58 + lit * 36)}%);transform:rotateX(${a}deg) translateZ(${(r * k).toFixed(2)}px)"></i>`;
+      }
+      html += `<div class="v3-coil" style="width:${(cw * k).toFixed(2)}px;left:${(-cw * k / 2).toFixed(2)}px;top:${(1.2 * k).toFixed(2)}px">${rings}</div>`;
+    }
     $('v3dObj').innerHTML = html;
     $('v3dObj').classList.toggle('wall', !desk);
     v3Apply();
@@ -428,7 +453,7 @@
     const j = SH.list[jS].idx;
     const el = $('v3dObj').querySelector(dir > 0 ? '.v3-pg.cur' : '.v3-pg.prev'); if (!el) return;
     V3.busy = true;
-    const front = V3.desk ? TILT : 0, back = V3.desk ? 360 - TILT : 358;
+    const front = V3.desk ? TILT : 0, back = V3.desk ? V3.back : 358;
     const [a0, a1] = dir > 0 ? [front, back] : [back, front];
     const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
     const an = el.animate([{ transform: `rotateX(${a0}deg) translateZ(3px)` }, { transform: `rotateX(${a1}deg) translateZ(3px)` }],

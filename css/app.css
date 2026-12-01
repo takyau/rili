@@ -1083,3 +1083,14 @@ html, body { overflow-x: clip; }
 .v3-pg .v3-b.printed { background: #fff; }
 .v3-flipY { position: absolute; inset: 0; }
 .v3-flipY svg { display: block; width: 100%; height: 100%; }
+
+/* 台历支架照实物：白卡纸三角盒（前斜面 + 底座正面 + 底面 + 后斜面），白色双线圈 */
+.v3-panel.stand .v3-f { background: linear-gradient(180deg, #fbfaf7, #efebe4); box-shadow: inset 0 0 0 1px rgba(80,60,40,.07); }
+.v3-panel.stand .v3-b { background: linear-gradient(180deg, #ece8e0, #e1dcd2); }
+.v3-panel.stand.lip .v3-f { background: linear-gradient(180deg, #f6f4f0, #fdfcfa); box-shadow: inset 0 1px 0 rgba(80,60,40,.12); }
+.v3-panel.stand.back .v3-f { background: linear-gradient(180deg, #f4f1eb, #e6e1d8); }
+.v3-panel.stand.bottom .v3-f, .v3-panel.stand.bottom .v3-b { background: #ddd7cc; }
+.v3-pg.stackp { pointer-events: none; }
+.v3-pg.stackp .v3-f { background: #fbfaf7; box-shadow: 0 0 0 .5px rgba(80,60,40,.18); }
+.v3-coil { height: 0; background: none; border-radius: 0; transform-style: preserve-3d; }
+.v3-coil i { position: absolute; left: 0; right: 0; backface-visibility: visible; }

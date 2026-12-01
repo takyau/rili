@@ -1253,3 +1253,9 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .sizes .size.on { border-color: var(--wine-1); box-shadow: 0 0 0 1px var(--wine-1) inset; background: #fff; }
 .size-group { display: flex; justify-content: space-between; padding-right: 16px; }
 .size-group span + span { letter-spacing: .04em; }
+
+/* 小提示里的按钮（如「换回另一份」） */
+.toast { display: flex; align-items: center; gap: 14px; }
+.toast[hidden] { display: none; }
+.toast .toast-act { border: 0; background: rgba(255,255,255,.14); color: #F1D29B; font: inherit; font-size: 17px; padding: 4px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
+.toast .toast-act:hover { background: rgba(255,255,255,.22); }

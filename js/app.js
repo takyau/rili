@@ -1080,7 +1080,7 @@
   window.addEventListener('online', () => { if (syncUid && sync.dirty) push(); });
   window.addEventListener('beforeunload', (e) => { if (syncUid && (sync.dirty || pushing)) { e.preventDefault(); e.returnValue = ''; } });
   /** 从账号载入台历（换设备、或别的设备上改过） */
-  async function pull(p) {
+  async function pull(p, doneMsg = '已载入你账号里的台历') {
     pulling = true;
     try {
       setSyncState('saving', '正在从账号载入台历…');
@@ -1102,14 +1102,30 @@
       }));
       sync.version = p.version; sync.updated = p.updated; sync.dirty = false; saveSync();
       try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
-      renderAll(); toast('已载入你账号里的台历');
+      renderAll(); if (doneMsg) toast(doneMsg); else $('toast').hidden = true;
     } finally { pulling = false; setSyncState('saved'); }
   }
-  function onConflict(p) {
-    if (!p) return;
-    const t = new Date((p.updated || 0) * 1000).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-    modal('选择要保留的台历', `<p>你在别的设备上也改过台历。账号里的版本更新于 <b>${t}</b>，这台设备上还有没保存的改动。</p><p class="hint">保留一份后，另一份会被替换。</p>`,
-      [['用账号里的', 'ghost', () => { closeModal(); pull(p); }], ['用这台设备的', 'primary', () => { closeModal(); push(true); }]]);
+  /**
+   * 两份不一样（这台设备上有没存进账号的改动，账号里也被别处更新过）：不打扰用户，
+   * 自动留下较新的那一份；另一份存在账号里做备份（照片一起留着），右下角小提示里可以一键「换回另一份」。
+   */
+  let resolving = false;
+  async function onConflict(p) {
+    if (!p || resolving) return;
+    resolving = true;
+    try {
+      const localNewer = (sync.at || 0) >= (p.updated || 0) * 1000;
+      await push(true);                       // 这台设备的存进账号，账号里原来那份成为备份
+      if (sync.dirty) return;                 // 没存上（断网等）：稍后自动重试，不打扰
+      if (!localNewer) await swapCopies(true); // 账号里那份更新：换成它，这台设备的留作备份
+      toast(`已保留较新的一份（${localNewer ? '这台设备上改的' : '账号里的'}）`, 9000, ['换回另一份', () => swapCopies(false)]);
+    } finally { resolving = false; }
+  }
+  async function swapCopies(quiet) {
+    const r = await api('POST', 'project/swap');
+    if (r.status !== 200) { if (!quiet) toast('没有可以换回的另一份'); return; }
+    const g = await api('GET', 'project');
+    if (g.status === 200 && g.json.project) await pull(g.json.project, quiet ? '' : '已换回另一份');
   }
   /** 清掉本机缓存（退出登录、或换了别的账号） */
   async function clearLocal() {
@@ -1578,7 +1594,12 @@
 
   /* ================= 导出 ================= */
   let toastTimer = 0;
-  function toast(msg, ms = 3000) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms); }
+  /** 小提示；action = [按钮文字, 点了做什么]（可选） */
+  function toast(msg, ms = 3000, action) {
+    const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer);
+    if (action) { const b = document.createElement('button'); b.type = 'button'; b.className = 'toast-act'; b.textContent = action[0]; b.onclick = () => { t.hidden = true; action[1](); }; t.append(b); }
+    if (ms) toastTimer = setTimeout(() => { t.hidden = true; }, ms);
+  }
   function modal(title, body, actions) {
     $('modalTitle').textContent = title; $('modalBody').innerHTML = body;
     const box = $('modalActions'); box.replaceChildren();

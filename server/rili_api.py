@@ -93,6 +93,29 @@ class Store:
     def project_path(self, uid):
         return os.path.join(self.udir(uid), 'project.json')
 
+    def prev_path(self, uid):
+        # 两台设备改法不同时，被替换下来的那一份：留着，可以一键换回（照片也一并保留）
+        return os.path.join(self.udir(uid), 'project.prev.json')
+
+    def load_prev(self, uid):
+        try:
+            with open(self.prev_path(uid), encoding='utf-8') as f:
+                return json.load(f)
+        except (FileNotFoundError, ValueError):
+            return None
+
+    def _prune(self, uid, *projs):
+        used = set()
+        for pr in projs:
+            if pr:
+                used |= {m['hash'] for m in pr['images'].values() if m.get('kind') == 'upload'}
+        d = os.path.join(self.udir(uid), 'img')
+        if os.path.isdir(d):  # 当前和备份都用不到的照片立即删除
+            for e in os.scandir(d):
+                if e.is_file() and e.name not in used:
+                    os.remove(e.path)
+        return used
+
     def img_path(self, uid, h):
         if not HASH_RE.match(h):
             raise ApiError(400, '图片编号不对')
@@ -131,14 +154,23 @@ class Store:
                 raise ApiError(409, '账号里的台历在别的设备上更新过')
             proj['version'] = ver + 1
             proj['updated'] = now()
+            if base is None and cur:  # 强制覆盖（两台设备改法不同）：被替换的那份存成备份
+                self._atomic_write(self.prev_path(uid), json.dumps(cur, ensure_ascii=False).encode('utf-8'))
             self._atomic_write(self.project_path(uid), json.dumps(proj, ensure_ascii=False).encode('utf-8'))
+            self._prune(uid, proj, self.load_prev(uid))
             used = {m['hash'] for m in proj['images'].values() if m.get('kind') == 'upload'}
-            d = os.path.join(self.udir(uid), 'img')
-            if os.path.isdir(d):  # 不再用到的照片立即删除
-                for e in os.scandir(d):
-                    if e.is_file() and e.name not in used:
-                        os.remove(e.path)
             return proj, sorted(h for h in used if not self.has_img(uid, h))
+
+    def swap(self, uid):
+        """当前这份和备份互换（「换回另一份」）"""
+        with lock_for(uid):
+            cur, prev = self.load(uid), self.load_prev(uid)
+            if not cur or not prev:
+                raise ApiError(404, '没有可以换回的另一份')
+            prev = dict(prev, version=cur['version'] + 1, updated=now())
+            self._atomic_write(self.prev_path(uid), json.dumps(cur, ensure_ascii=False).encode('utf-8'))
+            self._atomic_write(self.project_path(uid), json.dumps(prev, ensure_ascii=False).encode('utf-8'))
+            return prev
 
     def put_img(self, uid, h, data, ctype):
         if hashlib.sha256(data).hexdigest() != h:
@@ -294,6 +326,9 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self._read(MAX_JSON) or b'{}')
                 proj, missing = S.save(uid, clean_project(body), None if body.get('force') else body.get('base', 0))
                 return self._send(200, {'version': proj['version'], 'updated': proj['updated'], 'missing': missing})
+            if p == '/api/project/swap' and m == 'POST':
+                pr = S.swap(uid)
+                return self._send(200, {'version': pr['version'], 'updated': pr['updated']})
             if p == '/api/project' and m == 'DELETE':
                 S.purge(uid)
                 return self._send(200, {'ok': True})

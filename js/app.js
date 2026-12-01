@@ -993,7 +993,7 @@
       const missing = filmReports.filter(({ pg }) => !pg.back && !resolveImg(pg.key)).map(({ pg }) => pg.label);
       if (missing.length) items.push(['warn', missing.length === filmReports.filter(({ pg }) => !pg.back).length ? '还没有放照片' : `${missing.slice(0, 4).join('、')}${missing.length > 4 ? ` 等 ${missing.length} 页` : ''}还没有照片`]);
       const low = filmReports.filter(({ pg, r }) => resolveImg(pg.key) && r.report.imageDpi && r.report.imageDpi < 220);
-      if (low.length) items.push(['warn', `${low.slice(0, 3).map(({ pg }) => pg.label).join('、')}的照片偏小，印出来可能发虚（约 ${Math.round(Math.min(...low.map(({ r }) => r.report.imageDpi)))} DPI）`]);
+      if (low.length) items.push(['warn', `${low.slice(0, 3).map(({ pg }) => pg.label).join('、')}的照片偏小，印出来可能发虚，建议换更清晰的原图`]);
       else if (filmReports.some(({ pg }) => resolveImg(pg.key))) items.push(['ok', '照片清晰度足够印刷']);
       const hidden = filmReports.filter(({ r }) => r.report.imageHidden);
       const mtHidden = hidden.filter(({ pg }) => pg.kind === 'month' && (state.monthTexts[pg.month - 1] || []).some((x) => x));
@@ -1003,7 +1003,7 @@
     if (logoRec()) {
       const lo = filmReports.map(({ r }) => r.report.logo).filter(Boolean);
       const minDpi = lo.length ? Math.min(...lo.map((g) => g.dpi)) : 0;
-      if (minDpi && minDpi < 220) items.push(['warn', `标志图片偏小，印出来可能发虚（约 ${Math.round(minDpi)} DPI），建议换一张更大的`]);
+      if (minDpi && minDpi < 220) items.push(['warn', '标志图片偏小，印出来可能发虚，建议换一张更大的']);
       else if (lo.length) items.push(['ok', '每一页都已放上标志']);
       if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
     }
@@ -1904,8 +1904,12 @@
   function pressDialog() {
     const ps = pages();
     const missing = state.imgPos !== 'none' ? ps.filter((pg) => !resolveImg(pg.key)).map((pg) => pg.label) : [];
-    const spec = pressSpec().map(([k, v]) => `<li><b>${k}</b>：${v}</li>`).join('');
-    modal('导出印刷文件', `<p>生成一份可以直接发给印刷厂的文件包（ZIP），内含印刷 PDF 与印刷说明：</p><ul>${spec}</ul>
+    // 给用户看的只说人话：页数、包含什么；CMYK、分辨率、出血等技术参数写在包里的「印刷说明」给印厂看
+    const P = L.PAPERS[state.paper];
+    const pagesTxt = state.mode !== 'set' ? '1 页' : P.fu ? '12 页' : `${ps.length} 页`;
+    const pieces = L.piecesFor(state).map((d) => d.name).join('、');
+    const items = [`印刷文件：${P.name}，${pagesTxt}`, ...(pieces ? [`${pieces}的印刷文件`] : []), '印刷说明（尺寸、纸张、装订等，给印厂看）'];
+    modal('导出印刷文件', `<p>生成一个文件包，直接发给印刷厂就行：</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>
       ${missing.length ? `<p class="hint" style="color:var(--accent)">注意：${missing.slice(0, 5).join('、')}${missing.length > 5 ? ' 等' : ''}还没有照片，这些页的照片位置会是空白。</p>` : ''}
       <div class="progress" id="pressBar" hidden><i></i></div><p class="hint" id="pressMsg"></p>`,
       [['取消', 'ghost', () => { if (!busy) closeModal(); }], ['开始生成', 'primary', (e) => { e.target.disabled = true; pressExport(); }]]);

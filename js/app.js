@@ -1116,7 +1116,9 @@
     const el = $('syncState'); if (!el) return;
     const map = { saved: ['已保存到账号', 'ok'], pending: ['有改动，稍后自动保存', ''], saving: [detail || '正在保存到账号…', 'busy'], offline: ['网络断开，恢复后自动保存', 'warn'], error: [detail || '保存失败，稍后自动重试', 'warn'], '': ['', ''] };
     const [t, c] = map[s] || map['']; syncText = t;
-    el.textContent = t; el.className = 'sync ' + c; el.hidden = !t || !syncUid;
+    // 一切正常时不说话：「已保存」「稍后保存」「正在保存」都不显示；只在断网、保存失败、上传照片 / 载入台历（要等一会儿）时出现
+    const speak = s === 'offline' || s === 'error' || (s === 'saving' && !!detail);
+    el.textContent = t; el.className = 'sync ' + c; el.hidden = !t || !syncUid || !speak;
     if (!syncUid && !loggedIn() && !document.body.classList.contains('guest')) { el.textContent = '未登录 · 只存在这台设备'; el.className = 'sync local'; el.hidden = false; }
     const dc = $('dChip'); if (dc) dc.innerHTML = syncBadge();
   }

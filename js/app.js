@@ -9,9 +9,9 @@
   const STORE_KEY = 'rlgf.settings.v3';
 
   /* ================= 设置与旧缓存清理 ================= */
-  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
+  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
-    year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
+    year: 2027, mode: 'set', duplex: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
@@ -43,7 +43,7 @@
     const s = { ...DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
     s.year = num(s.year, C.YEAR_MIN, C.YEAR_MAX, 2027) | 0;
     s.mode = pick(s.mode, ['set', 'yearOne'], 'set');
-    s.page = num(s.page, 0, 12, 0) | 0;
+    s.page = num(s.page, 0, 25, 0) | 0;
     s.paper = L.PAPERS[s.paper] ? s.paper : DEFAULTS.paper;
     s.weekStart = +s.weekStart === 0 ? 0 : 1;
     s.margin = num(s.margin, 8, 20, 10);
@@ -66,6 +66,7 @@
       const m = Array.isArray(mt[i]) ? mt[i] : ['', ''];
       return [cleanText(m[0], MT_MAX[0]), cleanText(m[1], MT_MAX[1])];
     });
+    s.duplex = !!s.duplex;
     for (const k of ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides']) s[k] = !!s[k];
     const clean = {}; for (const k in DEFAULTS) clean[k] = s[k];
     return clean;
@@ -168,7 +169,13 @@
     $('year').addEventListener('change', (e) => { state.year = +e.target.value; onChange('year'); });
     syncers.push(() => { $('year').value = state.year; });
 
-    segment('mode', 'mode'); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
+    segment('mode', 'mode');
+    $('duplex').addEventListener('change', (e) => { const pg = curPage(); state.duplex = e.target.checked; // 切换后停在同一个月
+      const ps = L.pagesFor({ ...state }); const j = ps.findIndex((p) => p.key === pg.key && !p.back); state.page = j >= 0 ? j : 0; onChange('duplex'); });
+    syncers.push(() => {
+      const ok = L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set';
+      $('duplexWrap').hidden = !ok; $('duplex').checked = !!state.duplex;
+    }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -343,10 +350,18 @@
   const TILT = 12;
   const V3 = { ry: -26, rx: -12, c: 0, busy: false, spin: 0, desk: true };
   const v3px = (mm) => (mm * V3.k).toFixed(2) + 'px';
-  function v3Sheet(cls, pg, ang, z) {
+  function v3Sheet(cls, pg, ang, z, backPg) {
     const P = L.PAPERS[state.paper];
-    const svg = pg ? L.renderPage({ ...state, guides: false }, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'v3' + cls + pg.key }).svg : '';
-    return `<div class="v3-pg ${cls}" data-ang="${ang}" data-z="${z}" style="width:${v3px(P.w)};height:${v3px(P.h)};left:${v3px(-P.w / 2)};transform:rotateX(${ang}deg) translateZ(${z}px)"><div class="v3-f">${svg}</div><div class="v3-b"></div></div>`;
+    const svgOf = (p, tag) => p ? L.renderPage({ ...state, guides: false }, p, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'v3' + cls + tag + p.key }).svg : '';
+    // 双面台历：纸背印着背面（大格子记事 / 全年一览），翻到支架背面时看得到；单面就是纸背
+    return `<div class="v3-pg ${cls}" data-ang="${ang}" data-z="${z}" style="width:${v3px(P.w)};height:${v3px(P.h)};left:${v3px(-P.w / 2)};transform:rotateX(${ang}deg) translateZ(${z}px)"><div class="v3-f">${svgOf(pg, 'f')}</div><div class="v3-b${backPg ? ' printed' : ''}">${backPg ? `<div class="v3-flipY">${svgOf(backPg, 'b')}</div>` : ''}</div></div>`;
+  }
+  /** 立体预览按「张」翻：双面台历一张纸 = 正面 + 背面 */
+  function v3Sheets() {
+    const ps = pages(); const duplex = ps.some((p) => p.back);
+    if (!duplex) return { list: ps.map((p) => ({ front: p, back: null, idx: ps.indexOf(p) })), cur: Math.min(state.page, ps.length - 1) };
+    const list = []; for (let k = 0; k * 2 < ps.length; k++) list.push({ front: ps[2 * k], back: ps[2 * k + 1] || null, idx: 2 * k });
+    return { list, cur: Math.floor(Math.min(state.page, ps.length - 1) / 2) };
   }
   function build3d() {
     const P = L.PAPERS[state.paper]; const desk = P.kind === 'desk'; V3.desk = desk;
@@ -364,9 +379,10 @@
       html += panel('front', `rotateX(${TILT}deg)`, front);
       html += panel('back', `rotateX(${-TILT}deg) rotateY(180deg)`, '<div class="v3-board-fill"></div>');
       html += `<div class="v3-floor" style="width:${v3px(W * 1.25)};height:${v3px(depth * 1.9)};left:${v3px(-W * 0.625)};top:${(vis * V3.k - depth * 1.9 * V3.k / 2).toFixed(1)}px"></div>`;
-      if (i + 1 < ps.length) html += v3Sheet('next', ps[i + 1], TILT, 1);
-      html += v3Sheet('cur', ps[i], TILT, 2);
-      if (i > 0) html += v3Sheet('prev', ps[i - 1], 360 - TILT, -1.5);
+      const SH = v3Sheets(), c = SH.cur, L3 = SH.list;
+      if (c + 1 < L3.length) html += v3Sheet('next', L3[c + 1].front, TILT, 1, L3[c + 1].back);
+      html += v3Sheet('cur', L3[c].front, TILT, 2, L3[c].back);
+      if (c > 0) html += v3Sheet('prev', L3[c - 1].front, 360 - TILT, -1.5, L3[c - 1].back);
     } else if (P.fu) {
       // 福牌挂历：上牌在上（顶部挂钩），月历订在下牌顶部（钉条），下牌比内页长，露出的一截是广告位；翻页往上翻到下牌后面
       const FU = L.FU, top = FU.top, botH = Hp + FU.band;
@@ -394,15 +410,17 @@
     $('v3dObj').innerHTML = html;
     $('v3dObj').classList.toggle('wall', !desk);
     v3Apply();
-    $('v3dLabel').textContent = `${ps[i].label}　${i + 1} / ${ps.length}`;
-    $('v3dPrev').disabled = i === 0; $('v3dNext').disabled = i >= ps.length - 1;
+    const SH2 = v3Sheets();
+    $('v3dLabel').textContent = SH2.list.length !== ps.length ? `${SH2.list[SH2.cur].front.label}　第 ${SH2.cur + 1} / ${SH2.list.length} 张` : `${ps[i].label}　${i + 1} / ${ps.length}`;
+    $('v3dPrev').disabled = SH2.cur === 0; $('v3dNext').disabled = SH2.cur >= SH2.list.length - 1;
     $('v3dHint').textContent = desk ? '拖动旋转 · 点页面，翻到支架背面' : P.fu ? '拖动旋转 · 点页面，往上翻到下牌后面' : '拖动旋转 · 点页面，往上翻过顶部';
   }
   function v3Apply() { $('v3dObj').style.transform = `rotateX(${V3.rx}deg) rotateY(${V3.ry}deg) translateY(${-V3.c}px)`; }
   function flip3d(dir) {
     if (V3.busy) return;
-    const ps = pages(); const i = state.page; const j = i + dir;
-    if (j < 0 || j >= ps.length) return;
+    const SH = v3Sheets(); const jS = SH.cur + dir;
+    if (jS < 0 || jS >= SH.list.length) return;
+    const j = SH.list[jS].idx;
     const el = $('v3dObj').querySelector(dir > 0 ? '.v3-pg.cur' : '.v3-pg.prev'); if (!el) return;
     V3.busy = true;
     const front = V3.desk ? TILT : 0, back = V3.desk ? 360 - TILT : 358;
@@ -532,7 +550,8 @@
     const ok = files.filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type));
     if (!ok.length) { toast('请选择 JPG、PNG 或 WebP 照片'); return; }
     ok.sort((a, b) => a.name.localeCompare(b.name, 'zh-CN', { numeric: true }));
-    const ps = pages(); let i = state.page; let placed = 0;
+    const all = pages(); const ps = all.filter((p) => !p.back); // 双面台历的背面不放照片
+    let i = Math.max(0, ps.findIndex((p) => all.indexOf(p) >= state.page)); if (i < 0) i = 0; let placed = 0;
     for (const f of ok) {
       if (i >= ps.length) break;
       try {
@@ -543,7 +562,8 @@
     }
     if (state.imgPos === 'none') { state.imgPos = RECOMMEND[state.paper][0]; save(); syncers.forEach((f) => f()); }
     const skipped = ok.length - placed;
-    toast(placed > 1 ? `已放入 ${placed} 张照片：${ps[state.page].label} 至 ${ps[Math.min(ps.length - 1, state.page + placed - 1)].label}${skipped ? `，另有 ${skipped} 张超出页数未使用` : ''}` : `已放入${ps[state.page].label}`);
+    const i0 = i - placed;
+    toast(placed > 1 ? `已放入 ${placed} 张照片：${ps[i0].label} 至 ${ps[Math.min(ps.length - 1, i0 + placed - 1)].label}${skipped ? `，另有 ${skipped} 张超出页数未使用` : ''}` : placed ? `已放入${ps[i0].label}` : '没有放入照片');
     renderAll();
   }
   const zoomOf = () => { const r = resolveImg(curPage().key); return r ? r.crop.zoom : 1; };
@@ -703,7 +723,7 @@
       filmReports.push({ pg, r });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb' + (i === state.page ? ' on' : ''); b.dataset.i = i;
       const h = 50, w = Math.round(h * r.size.tw / r.size.th);
-      const missing = state.imgPos !== 'none' && !resolveImg(pg.key);
+      const missing = state.imgPos !== 'none' && !pg.back && !resolveImg(pg.key);
       b.innerHTML = `<div class="tp" style="width:${w}px;height:${h}px">${r.svg}</div><span>${pg.label}${missing ? '<i class="dot" title="还没有照片"></i>' : ''}</span>`;
       frag.appendChild(b);
     });
@@ -721,7 +741,8 @@
     const rec = resolveImg(pg.key);
     $('zoom').value = rec ? rec.crop.zoom : 1;
     ['zoom', 'zoomIn', 'zoomOut', 'zoomReset'].forEach((id) => { $(id).disabled = !rec; });
-    $('photoHint').textContent = state.mode === 'set' ? `可一次选多张，从「${pg.label}」起放` : '选一张，或直接拖到页面上';
+    const pgF = pg.back ? (ps.slice(state.page).find((p) => !p.back) || pg) : pg; // 背面不放照片：从下一张正面起
+    $('photoHint').textContent = state.mode === 'set' ? `可一次选多张，从「${pgF.label}」起放` : '选一张，或直接拖到页面上';
     $('photoTools').classList.toggle('off', !rec);
   }
 
@@ -733,8 +754,8 @@
     const viol = filmReports.some(({ r }) => r.report.violations.length);
     items.push([viol ? 'warn' : 'ok', viol ? '有文字超出版面，请减小照片' : `字号达到「${filmReports[0] ? filmReports[0].r.report.sizes.tier : ''}」印刷标准`]);
     if (state.imgPos !== 'none') {
-      const missing = filmReports.filter(({ pg }) => !resolveImg(pg.key)).map(({ pg }) => pg.label);
-      if (missing.length) items.push(['warn', missing.length === filmReports.length ? '还没有放照片' : `${missing.slice(0, 4).join('、')}${missing.length > 4 ? ` 等 ${missing.length} 页` : ''}还没有照片`]);
+      const missing = filmReports.filter(({ pg }) => !pg.back && !resolveImg(pg.key)).map(({ pg }) => pg.label);
+      if (missing.length) items.push(['warn', missing.length === filmReports.filter(({ pg }) => !pg.back).length ? '还没有放照片' : `${missing.slice(0, 4).join('、')}${missing.length > 4 ? ` 等 ${missing.length} 页` : ''}还没有照片`]);
       const low = filmReports.filter(({ pg, r }) => resolveImg(pg.key) && r.report.imageDpi && r.report.imageDpi < 220);
       if (low.length) items.push(['warn', `${low.slice(0, 3).map(({ pg }) => pg.label).join('、')}的照片偏小，印出来可能发虚（约 ${Math.round(Math.min(...low.map(({ r }) => r.report.imageDpi)))} DPI）`]);
       else if (filmReports.some(({ pg }) => resolveImg(pg.key))) items.push(['ok', '照片清晰度足够印刷']);
@@ -751,6 +772,7 @@
       if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
     }
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
+    if (state.duplex && L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set') items.push(['ok', '双面台历：13 张 26 页，正面照片月历，背面大格子记事月历，最后一张背面是全年一览']);
     if (state.strip.on || L.PAPERS[state.paper].fu) {
       const P = L.PAPERS[state.paper];
       const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
@@ -1527,7 +1549,7 @@
         layers.push({ svg, y, h: pagePxH }); y += pagePxH;
         for (const p of below) { layers.push({ svg: p.svg, y, h: p.h }); y += p.h; }
         const blob = await X.composeJpeg(layers, pxW, y, 0.92);
-        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? '全年' : String(pg.month).padStart(2, '0') + '月';
+        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? (pg.back ? '99_全年_背面' : '全年') : String(pg.month).padStart(2, '0') + '月' + (pg.back ? '_背面' : '');
         files.push({ name: `${workName()}_${tag}.jpg`, data: blob });
       }
       setP(0.98, '正在打包…');
@@ -1568,9 +1590,10 @@
       ['作品', `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}（${P.name}）`],
       ['成品尺寸', `${P.w} × ${P.h} 毫米`],
       ['文件尺寸', `${P.w + 6} × ${P.h + 6} 毫米（四边各含 3 毫米出血），页面外侧带裁切线`],
-      ['页数', state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
+      ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
       ['色彩', 'CMYK；黑色、灰色文字为单色黑（K），总墨量不超过 200%'],
       ['分辨率', `${state.dpi} DPI`],
+      ...(state.mode === 'set' && state.duplex && P.kind === 'desk' ? [['双面', '背面与正面同一边朝上（天头对天头），装订在顶边：翻到支架背面时，背面的字是正的']] : []),
       ['装订', P.fu ? `12 张月历订在下牌顶部（钉条或胶圈），往上翻；距顶边 ${top} 毫米内无文字。上牌与下牌之间用挂绳或铆钉连接，上牌顶部挂钩` : state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
       ['建议纸张', P.fu ? '内页 105–157 克铜版纸（银行规格 105 克）；上牌、下牌灰板裱糊' : P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
       ...L.piecesFor(state).map((d) => [d.name, d.id === 'base'

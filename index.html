@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=43">
+<link rel="stylesheet" href="css/app.css?v=44">
 </head>
 <body>
 <header class="topbar">
@@ -116,6 +116,7 @@
         <select id="year" aria-label="年份"></select>
         <div class="seg" id="mode" aria-label="做成"><button data-v="set">整本台历</button><button data-v="yearOne">年历海报</button></div>
       </div>
+      <label class="switch duplex" id="duplexWrap"><input type="checkbox" id="duplex"><i aria-hidden="true"></i>双面<small>13 张 26 页：正面照片月历，背面大格子记事</small></label>
     </section>
 
     <section class="step">
@@ -276,17 +277,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=43"></script>
-<script src="js/data/holidays.js?v=43"></script>
-<script src="js/calendar-core.js?v=43"></script>
-<script src="js/layout.js?v=43"></script>
-<script src="js/export.js?v=43"></script>
-<script src="js/print.js?v=43"></script>
-<script src="js/art.js?v=43"></script>
-<script src="js/templates.js?v=43"></script>
+<script src="js/data/lunar-data.js?v=44"></script>
+<script src="js/data/holidays.js?v=44"></script>
+<script src="js/calendar-core.js?v=44"></script>
+<script src="js/layout.js?v=44"></script>
+<script src="js/export.js?v=44"></script>
+<script src="js/print.js?v=44"></script>
+<script src="js/art.js?v=44"></script>
+<script src="js/templates.js?v=44"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=43"></script>
-<script src="js/wechat-share.js?v=43"></script>
+<script src="js/app.js?v=44"></script>
+<script src="js/wechat-share.js?v=44"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

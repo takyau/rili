@@ -211,6 +211,24 @@ console.log(`\n底座 / 挂板检查 ${stChecked} 件，问题 ${stProblems.leng
 for (const p of stProblems.slice(0, 12)) console.log('   ', p);
 if (stProblems.length) fail++;
 
+/* ---- 双面台历（13 张 26 页）：页序、背面无照片、全部页面字号达标 ---- */
+let dxChecked = 0; const dxProblems = [];
+for (const paper of papers.filter((k) => L.PAPERS[k].kind === 'desk')) for (const imgPos of ['top', 'left', 'right', 'bottom']) for (const year of [2027, 2031]) {
+  const s = { ...base, paper, imgPos, year, mode: 'set', duplex: true, monthTexts: Array.from({ length: 12 }, () => ['开篇启新', '启新岁，稳气源，开好新局']) };
+  const ps = L.pagesFor(s);
+  if (ps.length !== 26) dxProblems.push(`${paper} 双面不是 26 页（${ps.length}）`);
+  const order = ps.map((p) => p.label).join('|');
+  if (!order.startsWith('封面|1月 背面|1月|2月 背面|2月') || !order.endsWith('12月 背面|12月|全年 背面')) dxProblems.push(`${paper} 页序不对：${order.slice(0, 60)}`);
+  for (const pg of ps) {
+    const r = L.renderPage(s, pg, { image: fakeImg }); dxChecked++;
+    if (r.report.violations.length || r.report.tooSmall) dxProblems.push(`${L.PAPERS[paper].name}|${imgPos}|${year}|${pg.label} 越界/过小`);
+    if (pg.back && r.svg.includes('<image')) dxProblems.push(`${L.PAPERS[paper].name}|${pg.label} 背面出现了照片`);
+  }
+}
+console.log(`\n双面台历检查 ${dxChecked} 页，问题 ${dxProblems.length} 处`);
+for (const p of dxProblems.slice(0, 8)) console.log('   ', p);
+if (dxProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

@@ -1075,3 +1075,11 @@ html, body { overflow-x: clip; }
 .v3-panel.fu-top .v3-f svg, .v3-panel.fu-bottom .v3-f svg { display: block; width: 100%; height: 100%; }
 .v3-panel.fu-top .v3-b, .v3-panel.fu-bottom .v3-b { background: linear-gradient(180deg, #ddd3c4, #cfc3b1); }
 .v3-panel.fu-top { box-shadow: 0 3px 10px rgba(40,20,10,.2); }
+
+/* ================= 双面台历 ================= */
+.switch.duplex { margin-top: 14px; flex-wrap: wrap; }
+.switch.duplex small { flex-basis: 100%; padding-left: 52px; margin-top: -2px; font-size: 17px; color: var(--faint); }
+/* 立体预览：纸背印着背面内容。纸绕顶部装订线翻到支架背面后，顶边仍在装订线，背面的字是正的（天头对天头） */
+.v3-pg .v3-b.printed { background: #fff; }
+.v3-flipY { position: absolute; inset: 0; }
+.v3-flipY svg { display: block; width: 100%; height: 100%; }

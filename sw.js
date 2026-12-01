@@ -1,8 +1,8 @@
 /* 离线缓存：首次打开后，断网也能继续设计（照片始终只在本机）
  * 只缓存日历工房自己的文件（本服务工作线程所在目录）；账号接口等其他路径一律不碰，避免缓存个人信息。 */
-const CACHE = 'rili-v67';
-const ASSETS = ['./', 'index.html', 'css/app.css?v=67', 'js/data/lunar-data.js?v=67', 'js/data/holidays.js?v=67', 'js/calendar-core.js?v=67',
-  'js/layout.js?v=67', 'js/export.js?v=67', 'js/print.js?v=67', 'js/art.js?v=67', 'js/templates.js?v=67', 'js/app.js?v=67', 'img/samples/woman-blue.jpg', 'manifest.webmanifest'];
+const CACHE = 'rili-v68';
+const ASSETS = ['./', 'index.html', 'css/app.css?v=68', 'js/data/lunar-data.js?v=68', 'js/data/holidays.js?v=68', 'js/calendar-core.js?v=68',
+  'js/layout.js?v=68', 'js/export.js?v=68', 'js/print.js?v=68', 'js/art.js?v=68', 'js/templates.js?v=68', 'js/app.js?v=68', 'img/samples/woman-blue.jpg', 'manifest.webmanifest'];
 const SCOPE = new URL(self.registration.scope).pathname;
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });

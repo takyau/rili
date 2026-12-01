@@ -1260,27 +1260,28 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .toast .toast-act { border: 0; background: rgba(255,255,255,.14); color: #F1D29B; font: inherit; font-size: 17px; padding: 4px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; }
 .toast .toast-act:hover { background: rgba(255,255,255,.22); }
 
-/* 抽屉标题末端的「‹」收起：平时很淡，鼠标进抽屉才清楚（只在电脑上） */
-.panel-fold { flex: none; width: 34px; height: 34px; margin: -6px -10px -6px 2px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--faint); cursor: pointer; opacity: .45; transition: opacity .2s, background .15s, color .15s; }
-.panel-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.workspace .panel:hover .panel-fold { opacity: .9; }
-.panel-fold:hover { background: rgba(123,26,44,.06); color: var(--wine-1); opacity: 1; }
-.panel-fold:focus-visible { outline: 2px solid var(--wine-1); opacity: 1; }
-@media (max-width: 900px) {
-  .panel-fold { display: none; }
-  .sheet-grip { width: 44px; height: 5px; margin: 0 auto; position: relative; }
-  .sheet-grip::after { content: ""; position: absolute; left: -40px; right: -40px; top: -14px; bottom: -14px; } /* 手指好按到 */
-}
-.workspace .panel .step > h2::after { order: 1; }
-.workspace .panel .step > h2 .panel-fold { order: 2; }
 
-/* 收起图标：悬停时旁边出现「收起」两字（只在按钮旁，不盖台历）；第一次打开设置时轻轻亮一下 */
-.panel-fold { position: relative; }
-.panel-fold svg { width: 19px; height: 19px; stroke-width: 1.5; }
-@media (hover: hover) {
-  .panel-fold::after { content: attr(data-tip); position: absolute; right: calc(100% + 4px); top: 50%; translate: 4px -50%; padding: 2px 10px; border-radius: 8px; background: var(--wine-2); color: #fbeee8; font-size: 17px; letter-spacing: .1em; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity .18s ease .25s, translate .18s ease .25s; }
-  .panel-fold:hover::after { opacity: 1; translate: 0 -50%; }
+
+/* 竖栏当前项 = 收起开关（取代抽屉标题里的收起图标） */
+.rail button .ic { position: relative; width: 24px; height: 24px; display: block; font-style: normal; }
+.rail button .ic svg { position: absolute; inset: 0; transition: opacity .18s ease, transform .2s ease; }
+.rail button .ic-alt { opacity: 0; transform: translateX(3px); }
+.rail button .ic-alt.m { display: none; }
+.rail button .lb { display: grid; font-style: normal; }
+.rail button .lb > span { grid-area: 1 / 1; text-align: center; transition: opacity .18s ease; }
+.rail button .lb-alt { opacity: 0; }
+@media (hover: hover) and (min-width: 901px) {
+  body:not(.folded) .rail button.on:hover .ic-main, body:not(.folded) .rail button.on:hover .lb-main { opacity: 0; }
+  body:not(.folded) .rail button.on:hover .ic-alt.d, body:not(.folded) .rail button.on:hover .lb-alt { opacity: 1; transform: none; }
 }
-.panel-fold.hint { opacity: 1; color: var(--wine-1); animation: foldHint 1.6s ease 1; }
-@keyframes foldHint { 0% { box-shadow: 0 0 0 0 rgba(123,26,44,0); background: transparent; } 35% { box-shadow: 0 0 0 6px rgba(123,26,44,.10); background: rgba(123,26,44,.08); } 100% { box-shadow: 0 0 0 0 rgba(123,26,44,0); background: transparent; } }
-@media (prefers-reduced-motion: reduce) { .panel-fold.hint { animation: none; } }
+@media (min-width: 901px) {
+  body:not(.folded) .rail button.on.peek .ic-main, body:not(.folded) .rail button.on.peek .lb-main { opacity: 0; }
+  body:not(.folded) .rail button.on.peek .ic-alt.d, body:not(.folded) .rail button.on.peek .lb-alt { opacity: 1; transform: none; }
+}
+@media (max-width: 900px) {
+  .rail button .ic { width: 22px; height: 22px; }
+  .rail button .ic-alt.d { display: none; }
+  .rail button .ic-alt.m { display: block; transform: translateY(-3px); }
+  body:not(.folded) .rail button.on .ic-main, body:not(.folded) .rail button.on .lb-main { opacity: 0; }
+  body:not(.folded) .rail button.on .ic-alt.m, body:not(.folded) .rail button.on .lb-alt { opacity: 1; transform: none; }
+}

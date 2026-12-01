@@ -182,8 +182,8 @@
      *   台历：单面 13 页（封面 + 1～12 月）/ 双面 26 页（13 张纸两面印，最后一张背面是封底）
      *   挂历：每月一页 13 页 / 两月一页 7 页；福牌挂历固定 12 页（上牌就是封面） */
     const PAGE_OPTS = {
-      desk: [['single', '单面 · 13 页', '封面 + 1～12 月，每张纸只印一面'], ['duplex', '双面 · 26 页', '13 张纸两面印：封面背面是 1 月记事页，每张背面是下个月的记事页，最后一张背面是封底']],
-      wall: [['single', '每月一页 · 13 页', '封面 + 1～12 月'], ['bimonth', '两月一页 · 7 页', '封面 + 6 页，每页两个月']]
+      desk: [['single', '单面 · 13 页', '封面 + 12 个月'], ['duplex', '双面 · 26 页', '背面印记事格子，最后一页是封底']],
+      wall: [['single', '每月一页 · 13 页', '封面 + 12 个月'], ['bimonth', '两月一页 · 7 页', '封面 + 6 页']]
     };
     const pageKind = () => { const P = L.PAPERS[state.paper]; return P.fu ? 'fu' : P.kind; };
     const curOpt = () => (pageKind() === 'desk' ? (state.duplex ? 'duplex' : 'single') : state.bimonth ? 'bimonth' : 'single');
@@ -199,7 +199,7 @@
       const k = pageKind(), set = state.mode === 'set';
       $('pagesWrap').hidden = !set;
       if (!set) return;
-      if (k === 'fu') { $('pagesSeg').hidden = true; $('pagesHint').textContent = '12 页：1～12 月（上牌就是封面）'; return; }
+      if (k === 'fu') { $('pagesSeg').hidden = true; $('pagesHint').textContent = '12 页，上牌就是封面'; return; }
       const opts = PAGE_OPTS[k], cur = curOpt();
       $('pagesSeg').hidden = false;
       if ($('pagesSeg').dataset.k !== k) { $('pagesSeg').dataset.k = k; $('pagesSeg').innerHTML = opts.map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join(''); }

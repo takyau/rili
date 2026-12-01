@@ -1272,3 +1272,8 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .panel-fold:hover { opacity: 1; color: var(--wine-1); background: rgba(123,26,44,.06); }
 .panel-fold:focus-visible { outline: 2px solid var(--wine-1); opacity: 1; }
 @media (max-width: 900px) { .panel-fold { display: none; } }
+
+/* 换尺寸转场：纸色底卡 + 旧台历，盖在画面上，结束即移除 */
+.canvas-wrap { position: relative; }
+.morph-layer { position: absolute; inset: 0; z-index: 4; pointer-events: none; overflow: hidden; }
+.morph-card { position: absolute; border-radius: 2px; background: #FBF8F2; box-shadow: 0 18px 44px -14px rgba(60,40,20,.22), 0 2px 6px rgba(60,40,20,.06); }

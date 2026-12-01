@@ -168,6 +168,7 @@
     }
     sz.addEventListener('click', (e) => {
       const b = e.target.closest('.size'); if (!b || b.dataset.v === state.paper) return;
+      captureMorph();
       state.paper = b.dataset.v; [state.imgPos, state.imgRatio] = RECOMMEND[state.paper] || ['top', 0.45]; onChange('paper');
     });
     syncers.push(() => sz.querySelectorAll('.size').forEach((b) => { b.classList.toggle('on', b.dataset.v === state.paper); b.hidden = !!L.PAPERS[b.dataset.v].hidden && b.dataset.v !== state.paper; }));
@@ -675,6 +676,55 @@
     }
     $('canvas').replaceChildren(stack);
     fitMain();
+    if (morphFrom) { const m = morphFrom; morphFrom = null; runMorph(m, stack); }
+  }
+  /* ================= 换尺寸的转场：纸张变形 =================
+   * 一块纸色的底卡从旧尺寸平滑地变成新尺寸；旧台历跟着它走、淡出，新台历从旧的位置长出来、淡入。
+   * 只有一种速度、一条缓动曲线，没有回弹、没有模糊；系统开了「减少动态效果」就直接换。 */
+  let morphFrom = null, morphLayer = null;
+  const reduceMotion = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function captureMorph() {
+    if (reduceMotion() || view > 1) return;
+    const old = $('canvas').querySelector('.stack'); if (!old) return;
+    const r = old.getBoundingClientRect(); if (!r.width) return;
+    morphFrom = { el: old, rect: r };
+  }
+  /** 旧台历和新台历同时在页面上：把旧的里面的 id 改名，免得裁切路径互相串 */
+  function renameIds(root, p) {
+    const map = {};
+    root.querySelectorAll('[id]').forEach((e) => { map[e.id] = p + e.id; e.id = p + e.id; });
+    root.querySelectorAll('*').forEach((e) => {
+      for (const at of ['clip-path', 'mask', 'filter', 'fill', 'href', 'xlink:href']) {
+        const v = e.getAttribute(at); if (!v || !v.includes('#')) continue;
+        const nv = v.replace(/url\(#([^)]+)\)/g, (m0, id) => (map[id] ? `url(#${map[id]})` : m0)).replace(/^#(.+)$/, (m0, id) => (map[id] ? '#' + map[id] : m0));
+        if (nv !== v) e.setAttribute(at, nv);
+      }
+    });
+  }
+  function runMorph(m, neu) {
+    const wrap = $('canvas').closest('.canvas-wrap');
+    if (morphLayer) { morphLayer.remove(); morphLayer = null; }
+    const W = wrap.getBoundingClientRect(), a = m.rect, b = neu.getBoundingClientRect();
+    if (!b.width || !a.width) return;
+    const D = 600, EASE = 'cubic-bezier(.22,.8,.24,1)';
+    const box = (r) => ({ left: (r.left - W.left) + 'px', top: (r.top - W.top) + 'px', width: r.width + 'px', height: r.height + 'px' });
+    const layer = document.createElement('div'); layer.className = 'morph-layer'; morphLayer = layer;
+    const card = document.createElement('div'); card.className = 'morph-card'; Object.assign(card.style, box(a));
+    const old = m.el; renameIds(old, 'mo' + Date.now().toString(36) + '-');
+    Object.assign(old.style, box(a), { position: 'absolute', margin: '0', transformOrigin: '50% 50%' });
+    layer.append(card, old); wrap.append(layer);
+    // 两者中心之间的位移；按面积算一个统一的缩放比，不把字拉扁
+    const dx = (b.left + b.width / 2) - (a.left + a.width / 2), dy = (b.top + b.height / 2) - (a.top + a.height / 2);
+    const s = Math.sqrt((b.width * b.height) / (a.width * a.height));
+    // 位移、变形用同一条缓动；淡入淡出各自用平缓的时间，不会一闪而过
+    card.animate([box(a), box(b)], { duration: D, easing: EASE, fill: 'forwards' });
+    card.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.25, delay: D * 0.78, easing: 'ease-out', fill: 'forwards' });
+    old.animate([{ transform: 'none' }, { transform: `translate(${dx}px,${dy}px) scale(${s})` }], { duration: D, easing: EASE, fill: 'forwards' });
+    old.animate([{ opacity: 1 }, { opacity: 0 }], { duration: D * 0.56, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
+    neu.style.transformOrigin = '50% 50%';
+    neu.animate([{ transform: `translate(${-dx}px,${-dy}px) scale(${1 / s})` }, { transform: 'none' }], { duration: D, easing: EASE });
+    const an = neu.animate([{ opacity: 0 }, { opacity: 1 }], { duration: D * 0.7, delay: D * 0.16, easing: 'cubic-bezier(.3,0,.3,1)', fill: 'backwards' });
+    an.onfinish = an.oncancel = () => { setTimeout(() => { if (morphLayer === layer) { layer.remove(); morphLayer = null; } }, 60); };
   }
   function fitMain() {
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;

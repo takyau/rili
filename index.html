@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/app.css?v=37">
 </head>
 <body>
 <header class="topbar">
@@ -214,7 +214,11 @@
     </details>
 
     <section class="lookup">
-      <label class="look"><span>查日子</span><input type="date" id="lookup" min="2027-01-01" max="2032-12-31"></label>
+      <div class="lk-head"><span class="lk-title">查日子</span>
+        <div class="lk-nav"><button type="button" id="lkPrev" aria-label="上个月"></button><b id="lkMonth"></b><button type="button" id="lkNext" aria-label="下个月"></button></div>
+      </div>
+      <div class="lk-week" id="lkWeek"></div>
+      <div class="lk-grid" id="lkGrid"></div>
       <div class="lookup-result" id="lookupResult"></div>
     </section>
     <footer class="credits">
@@ -265,17 +269,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=36"></script>
-<script src="js/data/holidays.js?v=36"></script>
-<script src="js/calendar-core.js?v=36"></script>
-<script src="js/layout.js?v=36"></script>
-<script src="js/export.js?v=36"></script>
-<script src="js/print.js?v=36"></script>
-<script src="js/art.js?v=36"></script>
-<script src="js/templates.js?v=36"></script>
+<script src="js/data/lunar-data.js?v=37"></script>
+<script src="js/data/holidays.js?v=37"></script>
+<script src="js/calendar-core.js?v=37"></script>
+<script src="js/layout.js?v=37"></script>
+<script src="js/export.js?v=37"></script>
+<script src="js/print.js?v=37"></script>
+<script src="js/art.js?v=37"></script>
+<script src="js/templates.js?v=37"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=36"></script>
-<script src="js/wechat-share.js?v=36"></script>
+<script src="js/app.js?v=37"></script>
+<script src="js/wechat-share.js?v=37"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

@@ -932,3 +932,40 @@ html, body { overflow-x: clip; }
 .opt > span { flex: none; white-space: nowrap; }
 .opt .seg { min-width: 0; }
 .opt .seg button { padding-inline: 12px; }
+
+/* ================= 查日子：小月历 ================= */
+.lookup { padding: 20px 0 0; }
+.lk-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.lk-title { font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: .32em; color: var(--wine-1); }
+.lk-nav { display: flex; align-items: center; gap: 6px; }
+.lk-nav b { font-family: var(--serif); font-weight: 600; font-size: 18px; min-width: 6.2em; text-align: center; color: var(--ink); font-variant-numeric: tabular-nums; }
+.lk-nav button { width: 34px; height: 34px; border-radius: 50%; border: 0; background: rgba(123,26,44,.06); cursor: pointer; position: relative; transition: background .15s, transform .12s; }
+.lk-nav button::before { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; border-left: 1.8px solid var(--wine-1); border-bottom: 1.8px solid var(--wine-1); transform: translate(-35%, -50%) rotate(45deg); }
+#lkNext::before { transform: translate(-65%, -50%) rotate(-135deg); }
+.lk-nav button:hover:not(:disabled) { background: rgba(123,26,44,.12); }
+.lk-nav button:active:not(:disabled) { transform: scale(.92); }
+.lk-nav button:disabled { opacity: .3; cursor: default; }
+.lk-week, .lk-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.lk-week span { text-align: center; font-size: 17px; color: var(--faint); padding: 2px 0 6px; }
+.lk-week span.we { color: var(--wine-soft); }
+.lk-grid { gap: 2px; }
+.lk-day { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; height: 54px; padding: 0; border: 0; border-radius: 10px; background: transparent; cursor: pointer; font: inherit; color: var(--ink); position: relative; transition: background .15s, color .15s, transform .12s; }
+.lk-day b { font-family: var(--serif); font-weight: 500; font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.lk-day small { font-size: 17px; line-height: 1.2; color: var(--faint); white-space: nowrap; letter-spacing: -.04em; }
+.lk-day.we b { color: var(--wine-1); }
+.lk-day.fest small { color: var(--accent); }
+.lk-day.term small { color: #3E6B5A; }
+.lk-day.off { background: rgba(123,26,44,.08); }
+.lk-day.off b { color: var(--wine-1); }
+.lk-day.work { box-shadow: inset 0 0 0 1px rgba(123,26,44,.25); }
+.lk-day.today::after { content: ""; position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold-2); }
+.lk-day:hover:not(.sel) { background: rgba(123,26,44,.06); }
+.lk-day.off:hover:not(.sel) { background: rgba(123,26,44,.13); }
+.lk-day:active { transform: scale(.94); }
+.lk-day.sel { background: var(--wine-1); box-shadow: 0 4px 12px rgba(123,26,44,.3); }
+.lk-day.sel b, .lk-day.sel small { color: #fff; }
+.lk-day.sel small { opacity: .85; }
+.lk-pad { height: 54px; }
+.lookup-result { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(123,26,44,.08); }
+/* 左侧栏内容最小宽度：留出内边距和滚动条，不出现横向滚动（收起动画时内容不被挤压） */
+@media (min-width: 901px) { .panel > * { min-width: 320px; } .panel { overflow-x: hidden; } }

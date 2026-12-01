@@ -13,7 +13,7 @@
   const DEFAULTS = {
     year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
-    headerText: '', font: 'song', theme: 'xuan', textScale: 1,
+    headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,
     dpi: 300
   };
@@ -35,6 +35,8 @@
     } catch (e) { /* 隐私模式 */ }
   }
   const pick = (v, list, d) => (list.includes(v) ? v : d);
+  const MT_MAX = [8, 24];
+  const cleanText = (v, n) => [...(typeof v === 'string' ? v : '').replace(/[\r\n\t]+/g, ' ')].slice(0, n).join('');
   const num = (v, a, b, d) => { const n = +v; return Number.isFinite(n) ? Math.min(b, Math.max(a, n)) : d; };
   function sanitize(raw) {
     const s = { ...DEFAULTS, ...(raw && typeof raw === 'object' ? raw : {}) };
@@ -53,6 +55,12 @@
     s.dpi = pick(+s.dpi, [300, 350], 300);
     s.headerText = typeof s.headerText === 'string' ? s.headerText.slice(0, 30) : '';
     if (LEGACY.test(s.headerText)) s.headerText = '';
+    // 每月文字：[主题（≤8 字）, 一句话（≤24 字）] × 12
+    const mt = Array.isArray(s.monthTexts) ? s.monthTexts : [];
+    s.monthTexts = Array.from({ length: 12 }, (_, i) => {
+      const m = Array.isArray(mt[i]) ? mt[i] : ['', ''];
+      return [cleanText(m[0], MT_MAX[0]), cleanText(m[1], MT_MAX[1])];
+    });
     for (const k of ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides']) s[k] = !!s[k];
     const clean = {}; for (const k in DEFAULTS) clean[k] = s[k];
     return clean;
@@ -122,7 +130,7 @@
   function goPage(i) {
     const n = pages().length; const p = Math.max(0, Math.min(n - 1, i));
     if (p === state.page) return;
-    state.page = p; save(); renderMain(); markFilm(); updateInfo();
+    state.page = p; save(); renderMain(); markFilm(); updateInfo(); syncers.forEach((f) => f());
     const t = $('film').children[p]; if (t) t.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
@@ -164,6 +172,21 @@
     ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides'].forEach(check);
     $('headerText').addEventListener('input', (e) => { state.headerText = e.target.value.replace(/[\r\n]/g, '').slice(0, 30); onChange('headerText'); });
     syncers.push(() => { if (document.activeElement !== $('headerText')) $('headerText').value = state.headerText; });
+    // 每月文字：翻到哪个月就写哪个月
+    const mtIdx = () => { const pg = curPage(); return pg && pg.kind === 'month' ? pg.month - 1 : -1; };
+    [['mtTheme', 0], ['mtLine', 1]].forEach(([id, j]) => $(id).addEventListener('input', (e) => {
+      const i = mtIdx(); if (i < 0) return;
+      const mt = state.monthTexts.map((x) => x.slice()); mt[i][j] = cleanText(e.target.value, MT_MAX[j]); state.monthTexts = mt; onChange('monthTexts');
+    }));
+    syncers.push(() => {
+      const i = mtIdx(), on = i >= 0;
+      $('mtLabel').textContent = on ? `${i + 1} 月的主题和一句话（可不填）` : '每月的主题和一句话（可不填）';
+      ['mtTheme', 'mtLine'].forEach((id, j) => { const el = $(id); el.disabled = !on; if (document.activeElement !== el) el.value = on ? state.monthTexts[i][j] : ''; });
+      const filled = state.monthTexts.filter((m) => m[0] || m[1]).length;
+      $('mtHint').textContent = state.mode !== 'set' ? '年历海报只有一页，不显示每月文字。' : on ? `翻到哪个月，就写哪个月。已填 ${filled} / 12 个月。` : `翻到任意月份页就能填写。已填 ${filled} / 12 个月。`;
+      $('mtAll').disabled = state.mode !== 'set';
+    });
+    $('mtAll').addEventListener('click', monthTextsDialog);
     $('dpi').addEventListener('change', (e) => { state.dpi = +e.target.value; onChange('dpi'); });
     syncers.push(() => { $('dpi').value = state.dpi; });
 
@@ -225,6 +248,63 @@
 
     $('lookup').addEventListener('change', (e) => { $('lookupResult').innerHTML = e.target.value ? dayDetailHtml(e.target.value) : ''; });
     document.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => runExport(b.dataset.export)));
+  }
+
+  /* ================= 一次填好 12 个月：可整段粘贴，自动识别 ================= */
+  const CN_NUM = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 };
+  const EN_MON = { JAN: 1, FEB: 2, MAR: 3, APR: 4, MAY: 5, JUN: 6, JUL: 7, AUG: 8, SEP: 9, SEPT: 9, OCT: 10, NOV: 11, DEC: 12 };
+  /** 识别客户给的文字：「1. 一月｜01 JAN 开篇启新 / 短句：…」「一月：主题」「1月 主题」等写法都可以 */
+  function parseMonthTexts(text) {
+    const lines = String(text || '').split(/\r?\n/).map((l) => l.trim());
+    const out = Array.from({ length: 12 }, () => ['', '']); let cover = '', cur = -1; const seen = new Set();
+    const HEAD = /^(?:第?\s*(\d{1,2})\s*[.、．)）:：]?\s*)?(?:(十[一二]?|[一二三四五六七八九])\s*月|(\d{1,2})\s*月|(?:0?(\d{1,2})\s*)?\b(JAN|FEB|MAR|APR|MAY|JUNE?|JULY?|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\b)/i;
+    const LABEL = /^(短句|标语|文案|一句话|口号|slogan|副标题)\s*[：:]\s*/i, SKIP = /^(配图|关键词|图片|素材|备注|说明|画面|风格)\s*[：:]/;
+    for (const raw of lines) {
+      if (!raw) continue;
+      const m = raw.match(HEAD);
+      let mon = 0;
+      if (m) mon = m[2] ? CN_NUM[m[2]] : m[3] ? +m[3] : m[5] ? EN_MON[m[5].toUpperCase().slice(0, m[5].toUpperCase().startsWith('SEPT') ? 4 : 3)] : 0;
+      if (m && mon >= 1 && mon <= 12 && !(m[1] && +m[1] !== mon && !m[2] && !m[3] && !m[5])) {
+        cur = mon - 1; seen.add(cur);
+        // 去掉月份记号，剩下的就是主题
+        let rest = raw.slice(m[0].length).replace(/^[\s｜|:：\-—·、.]+/, '');
+        rest = rest.replace(/^(0?\d{1,2}\s*)?(JAN|FEB|MAR|APR|MAY|JUNE?|JULY?|AUG|SEPT?|OCT|NOV|DEC)[A-Z]*\b/i, '').replace(/^[\s｜|:：\-—·、.]+/, '');
+        rest = rest.replace(/^(主题|标题)\s*[：:]\s*/, '');
+        if (rest) out[cur][0] = cleanText(rest, MT_MAX[0]);
+        continue;
+      }
+      if (cur < 0) { const c = raw.match(/^(整体主线|主线|年度主题|全年主题|主题|封面)\s*[：:]\s*(.+)$/); if (c && !cover) cover = c[2].trim().slice(0, 30); continue; }
+      if (SKIP.test(raw)) continue;
+      const lb = raw.match(LABEL);
+      if (lb) { out[cur][1] = cleanText(raw.slice(lb[0].length), MT_MAX[1]); continue; }
+      const th = raw.match(/^(主题|标题)\s*[：:]\s*(.+)$/);
+      if (th) { out[cur][0] = cleanText(th[2], MT_MAX[0]); continue; }
+      if (!out[cur][1] && !/[：:]/.test(raw.slice(0, 6))) out[cur][1] = cleanText(raw, MT_MAX[1]);
+    }
+    return { months: out, cover, found: seen.size };
+  }
+  function monthTextsDialog() {
+    const rows = state.monthTexts.map((m, i) => `<div class="mt-row"><b>${i + 1}月</b><input type="text" data-i="${i}" data-j="0" maxlength="8" placeholder="主题" value="${esc(m[0])}"><input type="text" data-i="${i}" data-j="1" maxlength="24" placeholder="一句话" value="${esc(m[1])}"></div>`).join('');
+    modal('一次填好 12 个月', `<p>可以把客户给的文字整段粘贴进来，自动分到每个月；也可以直接在下面逐月填写。</p>
+      <textarea id="mtPaste" rows="4" placeholder="例如：\n1. 一月｜01 JAN 开篇启新\n短句：启新岁，稳气源，开好新局\n2. 二月｜02 FEB 新春守责\n……"></textarea>
+      <div class="mt-paste-acts"><button class="btn" type="button" id="mtParse">识别并填入</button><span class="hint" id="mtParseMsg"></span></div>
+      <div class="mt-grid" id="mtGrid">${rows}</div>
+      <p class="hint">主题最多 8 个字，一句话最多 24 个字；太长的一句话会自动分成两行。不填的月份不显示。</p>`,
+      [['取消', 'ghost', closeModal], ['填好了', 'primary', () => {
+        const mt = Array.from({ length: 12 }, () => ['', '']);
+        $('mtGrid').querySelectorAll('input').forEach((el) => { mt[+el.dataset.i][+el.dataset.j] = cleanText(el.value, MT_MAX[+el.dataset.j]); });
+        state.monthTexts = mt; closeModal(); onChange('monthTexts');
+        const n = mt.filter((m) => m[0] || m[1]).length;
+        toast(n ? `已填好 ${n} 个月的文字` : '已清空每月文字');
+      }]]);
+    $('mtParse').onclick = () => {
+      const r = parseMonthTexts($('mtPaste').value);
+      if (!r.found) { $('mtParseMsg').textContent = '没有认出月份。请确认每个月以「一月」「1月」或「JAN」开头。'; return; }
+      $('mtGrid').querySelectorAll('input').forEach((el) => { const v = r.months[+el.dataset.i][+el.dataset.j]; if (v) el.value = v; });
+      let msg = `认出 ${r.found} 个月，请检查一下再点「填好了」。`;
+      if (r.cover && !state.headerText) { state.headerText = r.cover; onChange('headerText'); msg += `封面文字已填为「${r.cover}」。`; }
+      $('mtParseMsg').textContent = msg;
+    };
   }
 
   function syncLogo() {
@@ -424,7 +504,9 @@
       if (low.length) items.push(['warn', `${low.slice(0, 3).map(({ pg }) => pg.label).join('、')}的照片偏小，印出来可能发虚（约 ${Math.round(Math.min(...low.map(({ r }) => r.report.imageDpi)))} DPI）`]);
       else if (filmReports.some(({ pg }) => resolveImg(pg.key))) items.push(['ok', '照片清晰度足够印刷']);
       const hidden = filmReports.filter(({ r }) => r.report.imageHidden);
-      if (hidden.length) items.push(['warn', `这个尺寸放不下照片和日历，已隐藏照片，建议把照片放到左侧或右侧`]);
+      const mtHidden = hidden.filter(({ pg }) => pg.kind === 'month' && (state.monthTexts[pg.month - 1] || []).some((x) => x));
+      if (mtHidden.length) items.push(['warn', `${mtHidden.slice(0, 3).map(({ pg }) => pg.label).join('、')}的文字较长，放不下照片，已隐藏照片；请缩短文字或把文字大小调回 100%`]);
+      else if (hidden.length) items.push(['warn', `这个尺寸放不下照片和日历，已隐藏照片，建议把照片放到左侧或右侧`]);
     }
     if (logoRec()) {
       const lo = filmReports.map(({ r }) => r.report.logo).filter(Boolean);
@@ -1017,7 +1099,7 @@
   /** 套用模板：按印刷分辨率重新绘制每一页的配图 */
   async function applyTemplate(t) {
     closeViewer(); enterEditor();
-    Object.assign(state, tplState(t), { guides: true, headerText: state.headerText });
+    Object.assign(state, tplState(t), { guides: true, headerText: state.headerText, monthTexts: state.monthTexts });
     for (const k of photoKeys()) dropRecord(k); // 企业标志和页眉文字保留
     save(); syncers.forEach((f) => f());
     const ps = pages();

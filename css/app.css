@@ -681,3 +681,18 @@ body.folded .fold { background: var(--wine-1); border-color: var(--wine-1); colo
 /* 页头较窄时：品牌名不折行，「只存在这台设备」提示让位 */
 .brand h1 { white-space: nowrap; }
 @media (max-width: 1360px) { .sync.local { display: none; } }
+
+/* ================= 每月文字 ================= */
+.mt-field input[type=text] + input[type=text] { margin-top: 6px; }
+.mt-field input:disabled { background: var(--paper); color: var(--faint); }
+.mt-field .btn { align-self: flex-start; margin-top: 4px; }
+.modal-card textarea { width: 100%; border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; font: inherit; font-size: 17px; line-height: 1.6; resize: vertical; background: #fff; }
+.mt-paste-acts { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 8px 0 14px; }
+.mt-paste-acts .hint { margin: 0; color: var(--wine-1); }
+.mt-grid { display: grid; gap: 8px; }
+.mt-row { display: grid; grid-template-columns: 3em minmax(0, 0.8fr) minmax(0, 1.6fr); gap: 8px; align-items: center; }
+.mt-row b { font-weight: 500; color: var(--sub); }
+@media (max-width: 560px) {
+  .mt-row { grid-template-columns: 3em minmax(0, 1fr); }
+  .mt-row input[data-j="1"] { grid-column: 2; }
+}

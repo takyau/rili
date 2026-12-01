@@ -109,6 +109,41 @@ if (headerDropped.some((w) => !w.startsWith('小台历'))) { fail++; console.log
 for (const p of logoProblems.slice(0, 8)) console.log('   ', p);
 if (logoProblems.length) fail++;
 
+/* ---- 每月文字：最长的主题和一句话 × 所有纸张 × 配图位置 × 标志 / 页眉，不越界、不压字、字号达标 ---- */
+const MT = [
+  ['开篇启新', '启新岁，稳气源，开好新局'],
+  ['八个字的主题词语', '这是一句二十四个字的长句子，用来测试最长的情况好不好'],
+  ['', '只有一句话没有主题'],
+  ['只有主题', '']
+];
+let mtChecked = 0; const mtProblems = []; const mtModes = {};
+for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) for (const imgFull of [false, true])
+  for (const [ti, txt] of MT.entries()) for (const withLogo of [false, true]) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) for (const textScale of [0.85, 1, 1.3]) {
+    const s = { ...base, paper, imgPos, imgFull, year: 2027, headerText, textScale, monthTexts: Array.from({ length: 12 }, () => txt) };
+    const ctx = { image: fakeImg, collect: true, logo: withLogo ? () => ({ w: 1600, h: 400, previewUrl: 'x' }) : null };
+    for (const month of [1, 2, 5, 9, 12]) {
+      const r = L.renderPage(s, { kind: 'month', month }, ctx);
+      mtChecked++;
+      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${month}月|文字${ti}${withLogo ? '+标志' : ''}${headerText ? '+页眉' : ''}|${textScale}`;
+      if (r.report.violations.length) { mtProblems.push(`${where} 越界/过小：${r.report.violations[0].str}`); continue; }
+      // 只允许：小台历 + 文字放大到 130% + 最长文字（印前检查会提示）
+      if (r.report.imageHidden && !L.renderPage({ ...s, monthTexts: null }, { kind: 'month', month }, ctx).report.imageHidden && !(paper === 'deskS' && textScale > 1.15)) mtProblems.push(`${where} 为放文字隐藏了照片`);
+      const mine = r.report.texts.filter((t) => t.role === 'mtheme' || t.role === 'mtline');
+      const want = (txt[0] ? 1 : 0) + (txt[1] ? 1 : 0);
+      if (mine.filter((t) => t.role === 'mtheme').length !== (txt[0] ? 1 : 0) || (txt[1] && !mine.some((t) => t.role === 'mtline'))) mtProblems.push(`${where} 每月文字没有完整画出`);
+      const others = r.report.texts.filter((t) => t.role !== 'mtheme' && t.role !== 'mtline');
+      const e = 0.05;
+      for (const m of mine) { const hit = others.find((t) => t.x < m.x + m.w - e && t.x + t.w > m.x + e && t.y < m.y + m.h - e && t.y + t.h > m.y + e); if (hit) { mtProblems.push(`${where} 「${m.str}」压到「${hit.str}」`); break; } }
+      const g = r.report.logo;
+      if (g) for (const m of mine) if (m.x < g.x + g.w - e && m.x + m.w > g.x + e && m.y < g.y + g.h - e && m.y + m.h > g.y + e) { mtProblems.push(`${where} 压到标志`); break; }
+      const mode = mine.length && mine[0].x + mine[0].w > r.regions.cal.x + r.regions.cal.w - 0.5 ? '标题右侧' : '标题下方';
+      if (want) mtModes[mode] = (mtModes[mode] || 0) + 1;
+    }
+  }
+console.log(`\n每月文字检查 ${mtChecked} 页，问题 ${mtProblems.length} 处；位置：${JSON.stringify(mtModes)}`);
+for (const p of mtProblems.slice(0, 10)) console.log('   ', p);
+if (mtProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

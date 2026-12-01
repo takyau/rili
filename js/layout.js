@@ -95,7 +95,7 @@
           report.violations.push({ str, role: o.role, box: [f2(x0), f2(top), f2(w), f2(bottom - top)], bounds: [f2(b.x), f2(b.y), f2(b.w), f2(b.h)] });
       }
       if (o.minPt && size / PT < o.minPt - 0.01) report.violations.push({ str, role: o.role, tooSmall: f2(size / PT) });
-      if (collect) report.texts.push({ str, x: x0, y: top, w, h: bottom - top });
+      if (collect) report.texts.push({ str, role: o.role, x: x0, y: top, w, h: bottom - top });
       out.push(`<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(size)}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}`
         + ` font-family='${o.num ? font.num : font.cjk}'${o.weight ? ` font-weight="${o.weight}"` : ''}`
         + `${ls ? ` letter-spacing="${f2(ls * size)}"` : ''} fill="${o.fill || theme.ink}"${o.opacity ? ` opacity="${o.opacity}"` : ''}>${esc(str)}</text>`);
@@ -275,6 +275,27 @@
     return h;
   }
 
+  /** 每月文字：{ t: 主题, s: 一句话 }，都没填则为 null */
+  function monthText(s, month) {
+    const m = Array.isArray(s.monthTexts) ? s.monthTexts[month - 1] : null;
+    if (!m) return null;
+    const t = String(m[0] || '').trim(), l = String(m[1] || '').trim();
+    return t || l ? { t, l } : null;
+  }
+  /** 一句话太长时折成两行：优先在标点处断开，两行尽量等长 */
+  function splitLine(str, maxEm) {
+    if (emWidth(str) <= maxEm) return [str];
+    const ch = [...str]; let best = null;
+    for (let i = 1; i < ch.length; i++) {
+      const a = ch.slice(0, i).join(''), b = ch.slice(i).join('');
+      if (emWidth(a) > maxEm || emWidth(b) > maxEm) continue;
+      const punct = /[，,、；;：:。！!？?　 ]/.test(ch[i - 1]);
+      const score = Math.abs(emWidth(a) - emWidth(b)) - (punct ? 3 : 0);
+      if (!best || score < best.score) best = { score, parts: [a.trim(), b.trim()] };
+    }
+    return best ? best.parts : null;
+  }
+
   /* ------------------------------------------------------------------ */
   /** 单月页 */
   function renderMonth(s, month, ctx) {
@@ -315,6 +336,12 @@
     const stackH = (t1) => t1 * 1.42 + meta * 2.5;
     const needCell = pt(T.date[0]) * 0.74 + pt(T.sub[0]) * 1.45 + 2.4;
     const titleMin = pt(T.title) * 2.2;
+    // —— 每月文字：主题 + 一句话。inline = 标题行右侧（不占高度）；below = 标题下方单独一段 ——
+    const mtx = monthText(s, month);
+    const mtMode = mtx ? (ctx.mtMode || 'inline') : null;
+    const mts = Math.max(meta * 1.3, pt(T.title) * 0.9 * up); // 主题字号
+    const mtLines = mtx && mtx.l ? splitLine(mtx.l, cal.w / meta) || [mtx.l] : [];
+    const mtH = mtMode === 'below' ? (mtx.t ? mts * 1.3 : 0) + mtLines.length * meta * 1.6 + meta * 0.9 : 0;
 
     // —— 标题块与网格高度：标题先让步，直到格子满足最低需求 ——
     let titleNum = clamp(Math.min(cal.h * 0.17, cal.w * 0.2) * sc, titleMin, 80);
@@ -323,7 +350,7 @@
       const t1 = Math.max(pt(T.title) * up, titleNum * 0.26);
       const blockH = Math.max(titleNum * 0.74, stackH(t1));
       const titleH = blockH + Math.max(weekSize * 1.4, titleNum * 0.3);
-      const gridH = cal.h - headerH - titleH - weekRowH - legendH;
+      const gridH = cal.h - headerH - titleH - mtH - weekRowH - legendH;
       L0 = { t1, blockH, titleH, cellH: gridH / BASIS };
       if (L0.cellH >= needCell * 1.25 || titleNum <= titleMin) break;
       titleNum = Math.max(titleMin, titleNum * 0.9);
@@ -382,17 +409,42 @@
     const monthCn = C.GREG_MONTH_CN[month];
     while (emWidth(monthCn, 0.15) * t1 > tAvail && t1 > meta) t1 *= 0.94;
     const sTop = blockBottom - stackH(t1);
+    let stackW = 0;
     if (emWidth(monthCn, 0.15) * t1 <= tAvail) {
       B.text(tx, sTop + t1 * 0.88, monthCn, t1, { ls: 0.15, weight: s.font === 'hei' ? 500 : 600, bounds: tb, role: 'title' });
+      stackW = emWidth(monthCn, 0.15) * t1;
       const l2 = C.yearCn(year) + '年';
       let l3 = C.lunarSpan(year, month);
       if (emWidth(l3) * meta > tAvail) l3 = l3.replace(/[甲乙丙丁戊己庚辛壬癸][子丑寅卯辰巳午未申酉戌亥]年/g, '');
       const b2 = sTop + t1 * 1.42 + meta * 0.88, b3 = b2 + meta * 1.5;
-      if (emWidth(l2, 0.08) * meta <= tAvail) B.text(tx, b2, l2, meta, { ls: 0.08, fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
-      if (emWidth(l3) * meta <= tAvail) B.text(tx, b3, l3, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta });
+      if (emWidth(l2, 0.08) * meta <= tAvail) { B.text(tx, b2, l2, meta, { ls: 0.08, fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta }); stackW = Math.max(stackW, emWidth(l2, 0.08) * meta); }
+      if (emWidth(l3) * meta <= tAvail) { B.text(tx, b3, l3, meta, { fill: th.sub, bounds: tb, role: 'meta', minPt: T.meta }); stackW = Math.max(stackW, emWidth(l3) * meta); }
       else B.report.droppedLines.push('标题旁农历月份（宽度不足）');
     }
+    if (mtMode === 'inline') {
+      // 右栏：主题在上、一句话在下，右对齐，底边与标题块对齐
+      const right = cal.x + cal.w, left = (stackW ? tx + stackW : nr.x0 + nr.w) + meta * 2.2, room = right - left;
+      const lines = mtx.l ? splitLine(mtx.l, room / meta) : [];
+      const themeW = mtx.t ? emWidth(mtx.t, 0.12) * mts : 0;
+      const needH = (mtx.t ? mts : 0) + (lines && lines.length ? meta + (lines.length - 1) * meta * 1.55 : 0) + (mtx.t && lines && lines.length ? meta * 0.35 : 0) + 0.4;
+      if (room <= meta * 3 || !lines || themeW > room || needH > L0.blockH) B.report.needMtBelow = true;
+      else {
+        const mb = { x: left, y: blockTop - 0.2, w: room, h: L0.blockH + 0.4 };
+        const lastBase = blockBottom - meta * 0.12;
+        lines.forEach((ln, i) => B.text(right, lastBase - (lines.length - 1 - i) * meta * 1.55, ln, meta, { anchor: 'end', fill: th.sub, bounds: mb, role: 'mtline', minPt: T.meta }));
+        // 主题基线：在第一行一句话的字顶之上留 0.35 行距；没有一句话时与标题块底边对齐
+        const themeBase = lines.length ? lastBase - (lines.length - 1) * meta * 1.55 - meta * 0.88 - meta * 0.35 - mts * 0.12 : blockBottom - mts * 0.12;
+        if (mtx.t) B.text(right, themeBase, mtx.t, mts, { anchor: 'end', ls: 0.12, weight: s.font === 'hei' ? 500 : 600, bounds: mb, role: 'mtheme', minPt: T.meta });
+      }
+    }
     y += L0.titleH;
+    if (mtMode === 'below') {
+      const mb = { x: cal.x, y: y - 0.2, w: cal.w, h: mtH + 0.4 };
+      let by = y + (mtx.t ? mts * 0.9 : 0);
+      if (mtx.t) B.text(cal.x, by, mtx.t, mts, { ls: 0.12, weight: s.font === 'hei' ? 500 : 600, bounds: mb, role: 'mtheme', minPt: T.meta });
+      for (const ln of mtLines) { by += mtx.t || ln !== mtLines[0] ? meta * 1.6 : meta * 0.9; B.text(cal.x, by, ln, meta, { fill: th.sub, bounds: mb, role: 'mtline', minPt: T.meta }); }
+      y += mtH;
+    }
 
     // —— 星期行 ——
     C.weekHeader(ws).forEach((d, i) => {
@@ -740,6 +792,11 @@
         r0 = renderCover(s, { ...ctx, coverRatio: Math.min(cr, Math.max(+s.imgRatio || 0.45, 0.62)) });
       }
       return r0;
+    }
+    // 单月页每月文字：先试标题行右侧，放不下再放到标题下方
+    if (page.kind === 'month' && !ctx.mtMode && monthText(s, page.month)) {
+      const r0 = renderPage(s, page, { ...ctx, mtMode: 'inline' });
+      return r0.report.needMtBelow ? renderPage(s, page, { ...ctx, mtMode: 'below' }) : r0;
     }
     const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : renderMonth(st, page.month, ctx);
     const bad = (r) => r.report.sizes.datePt < r.report.sizes.minDate - 0.01 || r.report.subDropped || r.report.tooSmall;

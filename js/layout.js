@@ -499,8 +499,8 @@
     const logoRec = ctx.logo && ctx.logo();
     const logoH = LOGO_H[tier.name] || 8;
     const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
-    // 标志与页眉文字优先放在标题行右侧（不占高度）；放不下时才单独占一行
-    const inline = (header || logoBox) && !ctx.headerAbove;
+    // yearMode = 'inline'：标志与页眉文字放在标题行右侧（不占高度）；'above'：单独占一行（不放标志时的原版式）
+    const inline = !!(header || logoBox) && ctx.yearMode === 'inline';
     const headerH = inline ? 0 : Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
     const legendSize = pt(T.legend);
     const legendH = legendSize * 2.8;
@@ -715,15 +715,22 @@
    */
   function renderPage(s, page, ctx = {}) {
     // 全年一页：标志 / 页眉在标题行右侧放不下时，改为单独一行
-    if (page.kind === 'year' && !ctx.headerAbove && !ctx.noHeader) {
-      const r0 = renderYear(s, ctx);
-      if (r0.report.needHeaderAbove) {
-        const r1 = renderPage(s, page, { ...ctx, headerAbove: true });
-        if (!r1.report.violations.length && !r1.report.tooSmall && !r1.report.imageHidden) return r1;
-        // 实在放不下：省略页眉文字（字号下限优先），由印前检查提示
-        const r2 = renderPage({ ...s, headerText: '' }, page, { ...ctx, noHeader: true });
-        r2.report.headerDropped = true; return r2;
+    // 全年一页：放了标志 → 先试标题行右侧；没放标志 → 保持原版式（页眉单独一行），放不下才改到右侧
+    if (page.kind === 'year' && !ctx.yearMode) {
+      const hasLogo = !!(ctx.logo && ctx.logo());
+      const header = (s.headerText || '').trim();
+      if (!hasLogo && !header) return renderPage(s, page, { ...ctx, yearMode: 'above' });
+      const ok = (r) => !r.report.violations.length && !r.report.tooSmall && !r.report.imageHidden && !r.report.needHeaderAbove;
+      let first = null;
+      for (const m of hasLogo ? ['inline', 'above'] : ['above', 'inline']) {
+        const r = renderPage(s, page, { ...ctx, yearMode: m });
+        if (ok(r)) return r;
+        if (!first) first = r;
       }
+      if (!header) return first;
+      // 实在放不下：省略页眉文字（字号下限优先），由印前检查提示
+      const r2 = renderPage({ ...s, headerText: '' }, page, { ...ctx, yearMode: hasLogo ? 'inline' : 'above' });
+      r2.report.headerDropped = true; return r2;
     }
     // 封面：文字放不下时，逐步缩小图片区（至少保留 30%）
     if (page.kind === 'cover' && ctx.coverRatio == null && s.imgPos && s.imgPos !== 'none') {

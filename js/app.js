@@ -11,7 +11,7 @@
   /* ================= 设置与旧缓存清理 ================= */
   const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
-    year: 2027, mode: 'set', duplex: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
+    year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
@@ -66,7 +66,7 @@
       const m = Array.isArray(mt[i]) ? mt[i] : ['', ''];
       return [cleanText(m[0], MT_MAX[0]), cleanText(m[1], MT_MAX[1])];
     });
-    s.duplex = !!s.duplex;
+    s.duplex = !!s.duplex; s.bimonth = !!s.bimonth;
     for (const k of ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides']) s[k] = !!s[k];
     const clean = {}; for (const k in DEFAULTS) clean[k] = s[k];
     return clean;
@@ -175,7 +175,12 @@
     syncers.push(() => {
       const ok = L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set';
       $('duplexWrap').hidden = !ok; $('duplex').checked = !!state.duplex;
-    }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
+      const P = L.PAPERS[state.paper];
+      $('bimonthWrap').hidden = !(P.kind === 'wall' && !P.fu && state.mode === 'set'); $('bimonth').checked = !!state.bimonth;
+    });
+    // 7P 挂历（一页两个月）：切换后停在同一个月附近
+    $('bimonth').addEventListener('change', (e) => { const pg = curPage(); const m = pg && pg.kind === 'month' ? pg.month : 0; state.bimonth = e.target.checked;
+      const ps = L.pagesFor({ ...state }); const j = m ? ps.findIndex((p) => p.kind === 'month' && (p.months ? p.months.includes(m) : p.month === m)) : 0; state.page = j >= 0 ? j : 0; onChange('bimonth'); }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -204,7 +209,7 @@
     }));
     syncers.push(() => {
       const i = mtIdx(), on = i >= 0;
-      $('mtLabel').textContent = on ? `${i + 1} 月` : '每月一句';
+      $('mtLabel').textContent = on ? `${i + 1} 月${curPage().pair ? `（${i + 2} 月请用右边「一次填好」）` : ''}` : '每月一句';
       ['mtTheme', 'mtLine'].forEach((id, j) => { const el = $(id); el.disabled = !on; if (document.activeElement !== el) el.value = on ? state.monthTexts[i][j] : ''; });
       const filled = state.monthTexts.filter((m) => m[0] || m[1]).length;
       $('mtHint').textContent = state.mode !== 'set' ? '年历海报不显示每月文字' : on ? (filled ? `已写 ${filled} / 12 个月` : '翻到哪个月，就写哪个月') : '翻到月份页就能写';
@@ -773,6 +778,7 @@
     }
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     if (state.duplex && L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set') items.push(['ok', '双面台历：13 张 26 页，正面照片月历，背面大格子记事月历，最后一张背面是全年一览']);
+    if (pages().some((p) => p.pair)) items.push(['ok', '7P 挂历：封面 + 6 张，每张两个月']);
     if (state.strip.on || L.PAPERS[state.paper].fu) {
       const P = L.PAPERS[state.paper];
       const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
@@ -1549,7 +1555,7 @@
         layers.push({ svg, y, h: pagePxH }); y += pagePxH;
         for (const p of below) { layers.push({ svg: p.svg, y, h: p.h }); y += p.h; }
         const blob = await X.composeJpeg(layers, pxW, y, 0.92);
-        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? (pg.back ? '99_全年_背面' : '全年') : String(pg.month).padStart(2, '0') + '月' + (pg.back ? '_背面' : '');
+        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? (pg.back ? '99_全年_背面' : '全年') : (pg.pair ? `${String(pg.month).padStart(2, '0')}-${String(pg.month + 1).padStart(2, '0')}月` : String(pg.month).padStart(2, '0') + '月') + (pg.back ? '_背面' : '');
         files.push({ name: `${workName()}_${tag}.jpg`, data: blob });
       }
       setP(0.98, '正在打包…');
@@ -1590,7 +1596,7 @@
       ['作品', `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}（${P.name}）`],
       ['成品尺寸', `${P.w} × ${P.h} 毫米`],
       ['文件尺寸', `${P.w + 6} × ${P.h + 6} 毫米（四边各含 3 毫米出血），页面外侧带裁切线`],
-      ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
+      ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : ps.some((p) => p.pair) ? '7 页（7P）：封面 + 6 张，每张两个月（1–2 月 … 11–12 月），单面印刷' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
       ['色彩', 'CMYK；黑色、灰色文字为单色黑（K），总墨量不超过 200%'],
       ['分辨率', `${state.dpi} DPI`],
       ...(state.mode === 'set' && state.duplex && P.kind === 'desk' ? [['双面', '背面与正面同一边朝上（天头对天头），装订在顶边：翻到支架背面时，背面的字是正的']] : []),

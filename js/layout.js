@@ -530,8 +530,8 @@
   function renderMonth(s, month, ctx) {
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
-    const B = Builder(s, 'month', ctx.collect);
-    const th = B.theme; const R = regions(s, W, contentH(s, H, ctx), bleed);
+    const B = ctx.into || Builder(s, 'month', ctx.collect);
+    const th = B.theme; const R = ctx.into ? null : regions(s, W, contentH(s, H, ctx), bleed);
     const sc = clamp(+s.textScale || 1, 0.85, 1.3);
     const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
     const weeks = C.monthGrid(year, month, ws);
@@ -546,10 +546,12 @@
     const pageKey = 'm' + month;
     const tier = tierFor(W, H); const T = tier.month;
 
-    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
-    if (R.img) drawImage(B, s, R.img, ctx.image && ctx.image(pageKey), ctx, uid, pageKey);
+    if (!ctx.into) {
+      B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
+      if (R.img) drawImage(B, s, R.img, ctx.image && ctx.image(pageKey), ctx, uid, pageKey);
+    }
 
-    const cal = R.cal;
+    const cal = ctx.box || R.cal;
     const cellW = cal.w / 7;
     const up = clamp(sc, 1, 1.15); // 缩小滑杆只作用于大字，辅助文字不低于本档下限
     const weekSize = Math.min(pt(T.week) * up, cellW * 0.42);
@@ -755,6 +757,67 @@
 
     if (ctx.interactive) B.raw(hits.join(''));
     B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(weekSize / PT), metaPt: f2(meta / PT), titlePt: f2(titleNum / PT), cellW: f2(cellW), cellH: f2(cellH), rows, badgeMode, minDate: T.date[0] };
+    if (ctx.into) return B.report;
+    return finish(B, s, W, H, bleed, R, ctx);
+  }
+
+  /* ------------------------------------------------------------------ */
+  /**
+   * 一页两个月（7P 挂历：封面 + 6 张）。照片在上，两个月并排或上下排，
+   * 哪种排法日期字号更大就用哪种；两个月的字号、标题位置完全一致。
+   */
+  function renderPair(s, month, ctx) {
+    const { w: W, h: H } = pageSize(s);
+    const bleed = BLEED;
+    const B = Builder(s, 'month', ctx.collect);
+    const th = B.theme; const R = regions(s, W, contentH(s, H, ctx), bleed);
+    const tier = tierFor(W, H); const T = tier.month;
+    const uid = `${ctx.uid || 'p'}-p${month}`, pageKey = 'm' + month;
+    B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
+    if (R.img) drawImage(B, s, R.img, ctx.image && ctx.image(pageKey), ctx, uid, pageKey);
+    let cal = R.cal;
+    // 页眉（标志 / 页眉文字）整页只放一次
+    const header = (s.headerText || '').trim();
+    const logoRec = ctx.logo && ctx.logo();
+    const meta = pt(T.meta);
+    const logoH = LOGO_H[tier.name] || 8;
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    const headerH = Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
+    if (headerH) { headerRow(B, s, ctx, cal, meta, T.meta, logoH); cal = { ...cal, y: cal.y + headerH, h: cal.h - headerH }; }
+    const gap = clamp(Math.min(W, H) * 0.04, 6, 18);
+    const boxes = {
+      side: [{ x: cal.x, y: cal.y, w: (cal.w - gap) / 2, h: cal.h }, { x: cal.x + (cal.w + gap) / 2, y: cal.y, w: (cal.w - gap) / 2, h: cal.h }],
+      stack: [{ x: cal.x, y: cal.y, w: cal.w, h: (cal.h - gap) / 2 }, { x: cal.x, y: cal.y + (cal.h + gap) / 2, w: cal.w, h: (cal.h - gap) / 2 }]
+    };
+    const s2 = { ...s, headerText: '' };
+    const one = (m, box, mtMode) => {
+      const into = Builder(s, 'month', ctx.collect);
+      const rp = renderMonth(s2, m, { ...ctx, into, box, logo: null, mtMode, uid: `${uid}-${m}` });
+      return { into, rp };
+    };
+    const monthIn = (m, box) => {
+      if (!monthText(s, m)) return one(m, box, null);
+      const a = one(m, box, 'inline');
+      return a.rp.needMtBelow ? one(m, box, 'below') : a;
+    };
+    const score = (L) => Math.min(...L.map((x) => x.rp.sizes.datePt)) - (L.some((x) => x.rp.violations.length || x.rp.subDropped) ? 100 : 0);
+    let best = null;
+    for (const k of ['side', 'stack']) {
+      const L = [month, month + 1].map((m, i) => monthIn(m, boxes[k][i]));
+      if (!best || score(L) > score(best.L)) best = { k, L };
+    }
+    for (const { into, rp } of best.L) {
+      B.out.push(...into.out);
+      rp.violations.forEach((v) => B.report.violations.push(v));
+      rp.droppedLines.forEach((v) => B.report.droppedLines.push(v));
+      rp.texts.forEach((v) => B.report.texts.push(v));
+      for (const [k, v] of Object.entries(rp.minPt)) B.report.minPt[k] = Math.min(B.report.minPt[k] ?? 99, v);
+      B.report.hiddenSub += rp.hiddenSub; B.report.shortened += rp.shortened;
+      if (rp.subDropped) B.report.subDropped = true;
+    }
+    const sz = best.L.map((x) => x.rp.sizes).sort((a, b) => a.datePt - b.datePt)[0];
+    B.report.sizes = { ...sz, arrange: best.k };
+    B.report.pair = [month, month + 1];
     return finish(B, s, W, H, bleed, R, ctx);
   }
 
@@ -1031,12 +1094,12 @@
       }
       return r0;
     }
-    // 单月页每月文字：先试标题行右侧，放不下再放到标题下方
-    if (page.kind === 'month' && !ctx.mtMode && monthText(s, page.month)) {
+    // 单月页每月文字：先试标题行右侧，放不下再放到标题下方（两月一页另行处理）
+    if (page.kind === 'month' && !page.pair && !ctx.mtMode && monthText(s, page.month)) {
       const r0 = renderPage(s, page, { ...ctx, mtMode: 'inline' });
       return r0.report.needMtBelow ? renderPage(s, page, { ...ctx, mtMode: 'below' }) : r0;
     }
-    const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : renderMonth(st, page.month, ctx);
+    const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : page.pair ? renderPair(st, page.month, ctx) : renderMonth(st, page.month, ctx);
     const bad = (r) => r.report.sizes.datePt < r.report.sizes.minDate - 0.01 || r.report.subDropped || r.report.tooSmall;
     let r = run(s);
     if (!bad(r) || !s.imgPos || s.imgPos === 'none') return r;
@@ -1062,6 +1125,10 @@
       }
       out.push({ kind: 'year', key: 'yearBack', label: '全年 背面', back: true, sheet: 13 });
       return out;
+    }
+    // 7P 挂历：封面 + 6 张，每张两个月（照片取单数月那张）
+    if (s.bimonth && (PAPERS[s.paper] || {}).kind === 'wall' && !(PAPERS[s.paper] || {}).fu) {
+      return [{ kind: 'cover', key: 'cover', label: '封面' }].concat(Array.from({ length: 6 }, (_, i) => ({ kind: 'month', pair: true, month: 2 * i + 1, months: [2 * i + 1, 2 * i + 2], key: 'm' + (2 * i + 1), label: `${2 * i + 1}–${2 * i + 2}月` })));
     }
     if ((PAPERS[s.paper] || {}).fu) return Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1, key: 'm' + (i + 1), label: (i + 1) + '月' })); // 福牌就是封面
     return [{ kind: 'cover', key: 'cover', label: '封面' }].concat(Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1, key: 'm' + (i + 1), label: (i + 1) + '月' })));

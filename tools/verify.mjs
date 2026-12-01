@@ -229,6 +229,29 @@ console.log(`\n双面台历检查 ${dxChecked} 页，问题 ${dxProblems.length}
 for (const p of dxProblems.slice(0, 8)) console.log('   ', p);
 if (dxProblems.length) fail++;
 
+/* ---- 7P 挂历（一页两个月）：页序、两个月都在、字号达标、不越界 ---- */
+let bmChecked = 0; const bmProblems = []; const bmInfo = {};
+for (const paper of papers.filter((k) => L.PAPERS[k].kind === 'wall' && !L.PAPERS[k].fu)) for (const imgPos of ['top', 'left', 'right', 'bottom', 'none']) for (const year of [2027, 2031]) for (const mt of [false, true]) for (const logo of [false, true]) {
+  const s = { ...base, paper, imgPos, year, mode: 'set', bimonth: true, headerText: logo ? '星征程科技' : '', monthTexts: Array.from({ length: 12 }, () => mt ? ['开篇启新', '启新岁，稳气源，开好新局'] : ['', '']) };
+  const ps = L.pagesFor(s);
+  if (ps.map((p) => p.label).join('|') !== '封面|1–2月|3–4月|5–6月|7–8月|9–10月|11–12月') bmProblems.push(`${paper} 页序不对`);
+  for (const pg of ps) {
+    const r = L.renderPage(s, pg, { image: fakeImg, logo: logo ? () => ({ w: 400, h: 120, previewUrl: 'x', exportUrl: 'x' }) : null }); bmChecked++;
+    const where = `${L.PAPERS[paper].name}|${imgPos}|${year}|${mt ? '有每月文字' : ''}|${logo ? '有标志' : ''}|${pg.label}`;
+    if (r.report.violations.length || r.report.tooSmall) bmProblems.push(`${where} 越界/过小 ${JSON.stringify(r.report.violations[0] || '')}`);
+    if (pg.pair) {
+      for (const m of pg.months) if (!r.svg.includes(`>${C.GREG_MONTH_CN[m]}<`)) bmProblems.push(`${where} 缺 ${m} 月`);
+      if (r.report.sizes.datePt < r.report.sizes.minDate - 0.01) bmProblems.push(`${where} 日期小于下限`);
+      if (r.report.imageHidden) bmProblems.push(`${where} 照片被隐藏`);
+      const k = `${paper}|${imgPos}`; bmInfo[k] = `${r.report.sizes.arrange} ${r.report.sizes.datePt}pt${r.report.ratioCapped ? ' 图' + r.report.ratioCapped + '%' : ''}`;
+    }
+  }
+}
+console.log(`\n7P 挂历检查 ${bmChecked} 页，问题 ${bmProblems.length} 处`);
+for (const [k, v] of Object.entries(bmInfo)) console.log('   ', k, v);
+for (const p of bmProblems.slice(0, 8)) console.log('   ', p);
+if (bmProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

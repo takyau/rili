@@ -13,7 +13,7 @@
   const DEFAULTS = {
     year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
-    strip: { on: false, size: 'std', style: 'red', name: '', slogan: '', phone: '', addr: '' },
+    strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,
     dpi: 300
@@ -58,7 +58,7 @@
     if (LEGACY.test(s.headerText)) s.headerText = '';
     // 企业信息条
     const sp = s.strip && typeof s.strip === 'object' ? s.strip : {};
-    s.strip = { on: !!sp.on, size: pick(sp.size, ['std', 'big'], 'std'), style: pick(sp.style, ['red', 'wine', 'blue', 'green', 'gold', 'light'], 'red'),
+    s.strip = { on: !!sp.on, size: pick(sp.size, ['std', 'big'], 'std'), style: pick(sp.style, ['red', 'wine', 'blue', 'green', 'gold', 'light'], 'wine'),
       name: cleanText(sp.name, 24), slogan: cleanText(sp.slogan, 20), phone: cleanText(sp.phone, 24), addr: cleanText(sp.addr, 32) };
     // 每月文字：[主题（≤8 字）, 一句话（≤24 字）] × 12
     const mt = Array.isArray(s.monthTexts) ? s.monthTexts : [];

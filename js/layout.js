@@ -289,7 +289,7 @@
   function drawStrip(B, s, W, H, bleed, ctx) {
     const st = s.strip || {}; const info = ctx.stripInfo; const h = info.h; const y0 = H - h;
     const th = B.theme; const T = tierFor(W, H).month; const meta = pt(T.meta);
-    const color = st.style === 'light' ? null : (STRIP_COLORS[st.style] || STRIP_COLORS.red);
+    const color = st.style === 'light' ? null : (STRIP_COLORS[st.style] || STRIP_COLORS.wine);
     if (color) B.raw(`<rect x="${-bleed}" y="${f2(y0)}" width="${f2(W + 2 * bleed)}" height="${f2(h + bleed)}" fill="${color}"/>`);
     else B.raw(`<line x1="${f2(clamp(+s.margin || 10, 5, 40))}" y1="${f2(y0)}" x2="${f2(W - clamp(+s.margin || 10, 5, 40))}" y2="${f2(y0)}" stroke="${th.accent}" stroke-width="0.5"/>`);
     const fgName = color ? (STRIP_NAME_GOLD[st.style] ? '#F6DCA0' : '#FFFFFF') : th.accent;

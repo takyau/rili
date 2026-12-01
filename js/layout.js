@@ -18,6 +18,7 @@
    */
   const PAPERS = {
     deskL: { name: '台历 · 横', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历' },
+    deskB: { name: '台历 · 银行款', w: 240, h: 135, kind: 'desk', bindSafe: 13, note: '银行、企业常用：内页 24×13.5 厘米，连底座成品 24×17.5 厘米' },
     deskS: { name: '小台历 · 横', w: 180, h: 120, kind: 'desk', bindSafe: 12, note: '小巧，适合礼赠' },
     deskP: { name: '台历 · 竖', w: 140, h: 210, kind: 'desk', bindSafe: 13, note: '竖版桌面台历' },
     wallA4: { name: 'A4 挂历', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },

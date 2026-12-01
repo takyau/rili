@@ -9,7 +9,7 @@
   const STORE_KEY = 'rlgf.settings.v3';
 
   /* ================= 设置与旧缓存清理 ================= */
-  const RECOMMEND = { deskL: ['left', 0.42], deskS: ['left', 0.42], deskP: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45] };
+  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45] };
   const DEFAULTS = {
     year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
@@ -338,7 +338,8 @@
   /* ================= 立体预览：模拟实物翻页、360 度旋转 =================
    * 照实物搭：台历是三角支架（前后两面各后仰 TILT 度，顶部线圈装订），内页挂在前面，翻过顶部落到支架背面；
    * 挂历是平挂，顶部挂板 + 线圈，内页往上翻过顶部挂到后面。底座 / 挂板不随翻页。只是预览，不影响导出。 */
-  const TILT = 18;
+  // 支架前后面与竖直方向的夹角：实测台历支架约 19.5 厘米高、占桌面深 8 厘米，约 12 度
+  const TILT = 12;
   const V3 = { ry: -26, rx: -12, c: 0, busy: false, spin: 0, desk: true };
   const v3px = (mm) => (mm * V3.k).toFixed(2) + 'px';
   function v3Sheet(cls, pg, ang, z) {
@@ -354,7 +355,8 @@
     const st = $('v3dStage'); const sw = st.clientWidth, sh = st.clientHeight;
     let html = '';
     if (desk) {
-      const Hf = Hp + (pr ? Hs : 12); const vis = Hf * Math.cos(t), depth = 2 * Hf * Math.sin(t);
+      // 支架正面 = 内页 + 5 毫米留边 + 广告位（银行款：内页 135 + 广告 35 + 5 = 成品 175）；不放企业信息时只留 12 毫米底边
+      const Hf = Hp + (pr ? Hs + 5 : 12); const vis = Hf * Math.cos(t), depth = 2 * Hf * Math.sin(t);
       V3.k = Math.min(sw * (sw < 600 ? 0.84 : 0.66) / W, sh * 0.6 / vis); V3.c = vis * V3.k / 2;
       const panel = (cls, tr, inner) => `<div class="v3-panel ${cls}" style="width:${v3px(W)};height:${v3px(Hf)};left:${v3px(-W / 2)};transform:${tr}"><div class="v3-f">${inner}</div><div class="v3-b"></div></div>`;
       const front = `<div class="v3-board-fill"></div>${pr ? `<div class="v3-strip" style="height:${v3px(Hs)}">${pr.svg}</div>` : ''}`;

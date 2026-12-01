@@ -1004,7 +1004,7 @@ html, body { overflow-x: clip; }
 .piece-note { flex: none; height: 26px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 17px; color: var(--faint); letter-spacing: .04em; white-space: nowrap; }
 .piece-note::before, .piece-note::after { content: ""; width: 22px; height: 1px; background: currentColor; opacity: .6; }
 /* 台历：内页与底座之间留缝，底座微微后仰（像三角支架的正面），下方投影 */
-.stack.has-base .piece.base { margin-top: 12px; transform: perspective(900px) rotateX(16deg); transform-origin: 50% 0; box-shadow: 0 14px 22px -8px rgba(40,20,10,.35); border-radius: 2px; }
+.stack.has-base .piece.base { margin-top: 12px; transform: perspective(900px) rotateX(12deg); transform-origin: 50% 0; box-shadow: 0 14px 22px -8px rgba(40,20,10,.35); border-radius: 2px; }
 .stack.has-base .piece.base::before { display: none; }
 .stack.has-base .piece-note { margin-top: 8px; }
 /* 挂历：挂板与内页之间画一排双线圈 */

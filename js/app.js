@@ -130,7 +130,9 @@
   function goPage(i) {
     const n = pages().length; const p = Math.max(0, Math.min(n - 1, i));
     if (p === state.page) return;
+    const dir = p > state.page ? 1 : -1;
     state.page = p; save(); renderMain(); markFilm(); updateInfo(); syncers.forEach((f) => f());
+    const pgEl = $('canvas').querySelector('.page'); if (pgEl) { pgEl.style.setProperty('--dir', dir); pgEl.classList.add('turn'); }
     const t = $('film').children[p]; if (t) t.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
   }
 
@@ -162,9 +164,11 @@
 
     segment('mode', 'mode'); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
 
+    // 滑杆：走过的部分涂成酒红（--p）
+    const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
     const range = (id, key, out, fmt) => {
-      $(id).addEventListener('input', (e) => { state[key] = +e.target.value; onChange(key); });
-      syncers.push(() => { $(id).value = state[key]; if (out) $(out).textContent = fmt(state[key]); });
+      $(id).addEventListener('input', (e) => { state[key] = +e.target.value; paint(e.target); onChange(key); });
+      syncers.push(() => { $(id).value = state[key]; paint($(id)); if (out) $(out).textContent = fmt(state[key]); });
     };
     range('imgRatio', 'imgRatio', 'ratioOut', (v) => Math.round(v * 100) + '%');
     range('textScale', 'textScale', 'scaleOut', (v) => Math.round(v * 100) + '%');
@@ -180,10 +184,10 @@
     }));
     syncers.push(() => {
       const i = mtIdx(), on = i >= 0;
-      $('mtLabel').textContent = on ? `${i + 1} 月的主题和一句话（可不填）` : '每月的主题和一句话（可不填）';
+      $('mtLabel').textContent = on ? `${i + 1} 月` : '每月一句';
       ['mtTheme', 'mtLine'].forEach((id, j) => { const el = $(id); el.disabled = !on; if (document.activeElement !== el) el.value = on ? state.monthTexts[i][j] : ''; });
       const filled = state.monthTexts.filter((m) => m[0] || m[1]).length;
-      $('mtHint').textContent = state.mode !== 'set' ? '年历海报只有一页，不显示每月文字。' : on ? `翻到哪个月，就写哪个月。已填 ${filled} / 12 个月。` : `翻到任意月份页就能填写。已填 ${filled} / 12 个月。`;
+      $('mtHint').textContent = state.mode !== 'set' ? '年历海报不显示每月文字' : on ? (filled ? `已写 ${filled} / 12 个月` : '翻到哪个月，就写哪个月') : '翻到月份页就能写';
       $('mtAll').disabled = state.mode !== 'set';
     });
     $('mtAll').addEventListener('click', monthTextsDialog);
@@ -310,7 +314,8 @@
   function syncLogo() {
     const r = images.logo;
     $('logoPrev').hidden = !r; $('logoDel').hidden = !r;
-    $('logoAdd').textContent = r ? '换一个' : '上传标志';
+    $('logoAddTxt').textContent = r ? '' : '企业标志';
+    $('logoAdd').classList.toggle('has', !!r); $('logoAdd').setAttribute('aria-label', r ? '更换企业标志' : '上传企业标志');
     if (r) $('logoImg').src = r.previewUrl;
   }
 
@@ -485,9 +490,8 @@
     const rec = resolveImg(pg.key);
     $('zoom').value = rec ? rec.crop.zoom : 1;
     ['zoom', 'zoomIn', 'zoomOut', 'zoomReset'].forEach((id) => { $(id).disabled = !rec; });
-    $('photoHint').textContent = state.mode === 'set'
-      ? `当前是「${pg.label}」。选多张照片时，从这一页开始依次放入（封面、1 月、2 月……）；也可以把照片直接拖到页面上。`
-      : '年历海报只有一页，选择一张照片即可；也可以直接拖到页面上。';
+    $('photoHint').textContent = state.mode === 'set' ? `可一次选多张，从「${pg.label}」起放` : '选一张，或直接拖到页面上';
+    $('photoTools').classList.toggle('off', !rec);
   }
 
   /** 印前检查：汇总全部页面 */

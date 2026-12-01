@@ -849,6 +849,28 @@
     };
     pnl.addEventListener('touchend', end); pnl.addEventListener('touchcancel', end);
   }
+  /* 全屏：预览区右上角一个四角括号按钮。顶栏、竖栏、设置都让开，台历铺满；电脑上同时进入浏览器全屏。
+   * 再点一次或按 Esc 退出，回到原来的样子（设置原来开着就还开着）。 */
+  let focusPrev = null;
+  function setFocus(on) {
+    if (on === document.body.classList.contains('focus')) return;
+    const b = $('fullBtn');
+    if (on) {
+      focusPrev = document.body.classList.contains('folded');
+      document.body.classList.add('focus'); setFold(true, false);
+      const el = document.documentElement;
+      if (!mobileUI() && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
+    } else {
+      document.body.classList.remove('focus');
+      if (focusPrev === false) setFold(false, false);
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    }
+    b.title = on ? '退出全屏（Esc）' : '全屏'; b.setAttribute('aria-label', b.title);
+    requestAnimationFrame(fitMain);
+  }
+  $('fullBtn').addEventListener('click', () => setFocus(!document.body.classList.contains('focus')));
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('focus') && $('v3d').hidden && $('modal').hidden) setFocus(false); });
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('focus') && !mobileUI()) setFocus(false); });
   /** 文字页里的折叠项：一次只展开一项；收着时右边显示当前状态 */
   document.querySelectorAll('#panel .fold-row').forEach((d) => d.addEventListener('toggle', () => {
     if (d.open) document.querySelectorAll('#panel .fold-row').forEach((o) => { if (o !== d) o.open = false; });
@@ -876,7 +898,7 @@
 
   function updateInfo() {
     const ps = pages(); const pg = curPage(); const P = L.PAPERS[state.paper];
-    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · ${pg.label}</b><small>${P.name} ${state.mode === 'set' && (P.kind === 'desk' || P.fu) ? '内页 ' : ''}${P.w}×${P.h} 毫米</small>`;
+    $('stageTitle').innerHTML = `<b><span class="t-y">${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · </span>${pg.label}</b><small>${P.name} ${state.mode === 'set' && (P.kind === 'desk' || P.fu) ? '内页 ' : ''}${P.w}×${P.h} 毫米</small>`;
     $('prev').disabled = state.page <= 0; $('next').disabled = state.page >= ps.length - 1;
     $('imgControls').style.display = state.imgPos === 'none' ? 'none' : '';
     const rec = resolveImg(pg.key);

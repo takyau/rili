@@ -1192,6 +1192,9 @@ body.folded .rail button.on { background: transparent; box-shadow: none; }
 @keyframes pfPulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(123,26,44,0); } 40% { box-shadow: 0 0 0 6px rgba(123,26,44,.12); } }
 .stage-bar .preflight .pf-card { position: absolute; top: calc(100% + 10px); right: -8px; left: auto; bottom: auto; width: min(420px, 86vw); margin: 0; }
 @media (max-width: 1100px) { .stage-bar .preflight { right: 62px; } }
+/* 标题栏两侧给「印前检查 + 立体」留位置，标题和翻页箭头不被盖住 */
+@media (min-width: 901px) { .stage-bar { padding-inline: 190px; } }
+@media (min-width: 901px) and (max-width: 1100px) { .stage-bar { padding-inline: 140px; } }
 
 /* —— 缩放：平时隐藏；鼠标移到画面上、刚缩放过、或放大着时才出现 —— */
 .viewzoom { opacity: 0; pointer-events: none; translate: 0 6px; transition: opacity .25s ease, translate .25s ease; }

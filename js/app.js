@@ -667,14 +667,7 @@
       } else stack.append(pd);
     }
     if (defs.length) {
-      // 说明不占位置：浮在部件上，鼠标移上去（手机点一下）才出现；每种部件第一次出现时自己亮 2.6 秒
-      const note = document.createElement('div'); note.className = 'piece-note';
-      note.textContent = P.fu ? '上牌、下牌 · 不随内页翻动' : defs[0].id === 'board' ? '挂板 · 不随内页翻动' : '台历底座 · 不随内页翻动';
-      const host = stack.querySelector('.piece.' + defs[0].id); host.append(note);
-      const key = 'rili.noteSeen.' + (P.fu ? 'fu' : defs[0].id);
-      let seen = false; try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
-      if (!seen) { host.classList.add('note-on'); setTimeout(() => host.classList.remove('note-on'), 2600); }
-      host.addEventListener('click', () => { host.classList.add('note-on'); clearTimeout(host._nt); host._nt = setTimeout(() => host.classList.remove('note-on'), 2200); });
+      // 画面上不放说明文字（会挡住编辑）：底座 / 挂板与内页之间留缝、加阴影，已经看得出是独立部件；说明在印前检查和「企业信息」里
       stack.classList.add('has-' + (P.fu ? 'fu' : defs[0].id));
     }
     $('canvas').replaceChildren(stack);

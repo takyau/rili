@@ -458,7 +458,14 @@
       const pr = L.renderStripPiece(state, { preview: true, trimView: true, logo: logoRec, qr: qrRec });
       pieceReport = pr;
       const pd = document.createElement('div'); pd.className = 'piece ' + pr.piece.kind; pd.innerHTML = pr.svg;
-      if (pr.piece.kind === 'board') stack.prepend(pd); else stack.append(pd);
+      // 实物示意：台历底座与内页留缝、微微后仰；挂历挂板与内页之间画出线圈。旁边一行小字说明不随翻页
+      const note = document.createElement('div'); note.className = 'piece-note';
+      note.textContent = pr.piece.kind === 'board' ? '挂板 · 不随内页翻动' : '台历底座 · 不随内页翻动';
+      if (pr.piece.kind === 'board') {
+        const coil = document.createElement('div'); coil.className = 'coil';
+        stack.prepend(note, pd, coil);
+      } else stack.append(pd, note);
+      stack.classList.add('has-' + pr.piece.kind);
     }
     $('canvas').replaceChildren(stack);
     fitMain();
@@ -467,13 +474,14 @@
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;
     const { tw, th } = mainReport.size; const cs = getComputedStyle(cv);
     const ph = pieceReport ? pieceReport.size.th : 0, tot = th + ph;
+    const extra = pieceReport ? (pieceReport.piece.kind === 'board' ? 48 : 46) : 0; // 说明文字、缝隙、线圈占的像素
     const aw = cv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const mobile = window.innerWidth <= 900;
     // 手机：画布高度随页面比例收放，不留大片空白
-    const ah = mobile ? Math.min(window.innerHeight * 0.66, aw * tot / tw) : cv.clientHeight - padV;
-    const w0 = Math.max(120, Math.min(aw, ah * tw / tot));
-    cv.style.height = mobile ? Math.ceil(w0 * tot / tw + padV) + 'px' : '';
+    const ah = mobile ? Math.min(window.innerHeight * 0.66, aw * tot / tw + extra) : cv.clientHeight - padV;
+    const w0 = Math.max(120, Math.min(aw, (ah - extra) * tw / tot));
+    cv.style.height = mobile ? Math.ceil(w0 * tot / tw + extra + padV) + 'px' : '';
     const w = w0 * view; // 放大查看：只放大显示，台历本身不变
     page.style.width = w + 'px'; page.style.height = (w * th / tw) + 'px';
     const pc = cv.querySelector('.piece'); if (pc) { pc.style.width = w + 'px'; pc.style.height = (w * ph / tw) + 'px'; }

@@ -698,3 +698,8 @@ body.folded .fold { background: var(--wine-1); border-color: var(--wine-1); colo
 }
 /* 首屏：痛点句用香槟金加重 */
 .hero .lead b { color: var(--gold); font-weight: 600; display: block; margin-top: 6px; }
+/* 左上角品牌：点一下回到首页 */
+.home-link { color: inherit; text-decoration: none; cursor: pointer; }
+a.seal.home-link { transition: transform .15s, box-shadow .15s; }
+a.seal.home-link:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(40,5,12,.35); }
+h1 .home-link:hover { color: var(--gold); }

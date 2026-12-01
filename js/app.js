@@ -1173,6 +1173,12 @@
   document.querySelectorAll('[data-start]').forEach((b) => b.addEventListener('click', startEditing));
   $('bandUse').onclick = () => useTemplate(TPL.find((x) => x.id === 'jiasi') || TPL[0]);
   $('openGallery').onclick = () => { document.body.classList.add('show-gallery'); buildGallery(); window.scrollTo(0, 0); };
+  // 左上角「历 日历工房」：回到首页（编辑中的台历不受影响，首页上点「回到我的台历」继续）
+  document.querySelectorAll('.home-link').forEach((a) => a.addEventListener('click', (e) => {
+    e.preventDefault(); closeViewer(); closeDrawer();
+    if (!document.body.classList.contains('guest')) { document.body.classList.add('show-gallery'); buildGallery(); }
+    window.scrollTo(0, 0);
+  }));
   $('backToEditor').onclick = () => { document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); }); };
 
   /* ================= 导出 ================= */

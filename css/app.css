@@ -678,3 +678,6 @@ body.folded .fold { background: var(--wine-1); border-color: var(--wine-1); colo
 /* ================= 未登录试用：页头提示作品只在本机 ================= */
 .sync.local::before { background: var(--gold); }
 @media (max-width: 900px) { .sync.local { display: none; } }
+/* 页头较窄时：品牌名不折行，「只存在这台设备」提示让位 */
+.brand h1 { white-space: nowrap; }
+@media (max-width: 1360px) { .sync.local { display: none; } }

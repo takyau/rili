@@ -13,6 +13,7 @@
   const DEFAULTS = {
     year: 2027, mode: 'set', page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
+    strip: { on: false, size: 'std', style: 'red', name: '', slogan: '', phone: '', addr: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,
     dpi: 300
@@ -55,6 +56,10 @@
     s.dpi = pick(+s.dpi, [300, 350], 300);
     s.headerText = typeof s.headerText === 'string' ? s.headerText.slice(0, 30) : '';
     if (LEGACY.test(s.headerText)) s.headerText = '';
+    // 企业信息条
+    const sp = s.strip && typeof s.strip === 'object' ? s.strip : {};
+    s.strip = { on: !!sp.on, size: pick(sp.size, ['std', 'big'], 'std'), style: pick(sp.style, ['red', 'wine', 'blue', 'green', 'gold', 'light'], 'red'),
+      name: cleanText(sp.name, 24), slogan: cleanText(sp.slogan, 20), phone: cleanText(sp.phone, 24), addr: cleanText(sp.addr, 32) };
     // 每月文字：[主题（≤8 字）, 一句话（≤24 字）] × 12
     const mt = Array.isArray(s.monthTexts) ? s.monthTexts : [];
     s.monthTexts = Array.from({ length: 12 }, (_, i) => {
@@ -122,7 +127,8 @@
   const resolveImg = (key) => images[key] || images.all || null;
   /** 企业标志：单独一条记录（images.logo），不参与「通用照片」回退 */
   const logoRec = () => images.logo || null;
-  const photoKeys = () => Object.keys(images).filter((k) => k !== 'logo');
+  const qrRec = () => images.qr || null;
+  const photoKeys = () => Object.keys(images).filter((k) => k !== 'logo' && k !== 'qr');
 
   /* ================= 页面 ================= */
   const pages = () => L.pagesFor(state);
@@ -191,6 +197,31 @@
       $('mtAll').disabled = state.mode !== 'set';
     });
     $('mtAll').addEventListener('click', monthTextsDialog);
+    // 企业信息条
+    const setStrip = (patch) => { state.strip = { ...state.strip, ...patch }; onChange('strip'); };
+    $('stripOn').addEventListener('change', (e) => { setStrip({ on: e.target.checked }); if (e.target.checked) setTimeout(() => $('stName').focus(), 50); });
+    [['stName', 'name', 24], ['stSlogan', 'slogan', 20], ['stPhone', 'phone', 24], ['stAddr', 'addr', 32]].forEach(([id, k, n]) => $(id).addEventListener('input', (e) => setStrip({ [k]: cleanText(e.target.value, n) })));
+    $('stStyle').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStrip({ style: b.dataset.v }); });
+    $('stSize').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) setStrip({ size: b.dataset.v }); });
+    syncers.push(() => {
+      const st = state.strip; $('stripOn').checked = st.on; $('stripBody').hidden = !st.on;
+      [['stName', 'name'], ['stSlogan', 'slogan'], ['stPhone', 'phone'], ['stAddr', 'addr']].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = st[k]; });
+      $('stStyle').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.style));
+      $('stSize').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.size));
+    });
+    // 二维码（印在信息条右侧）
+    $('qrAdd').addEventListener('click', () => $('qrFile').click());
+    $('qrFile').addEventListener('change', async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('二维码请用 PNG、JPG 或 WebP 图片'); return; }
+      try {
+        const rec = await makeRecord('qr', f, f.name); rec.origin = { kind: 'upload', type: f.type };
+        if (images.qr) dropRecord('qr');
+        images.qr = rec; DB.put(rec); syncQr(); renderAll(); toast('已放上二维码');
+      } catch (err) { toast(err.message || '这张图片无法读取'); }
+    });
+    $('qrDel').addEventListener('click', () => { if (!images.qr) return; dropRecord('qr'); syncQr(); renderAll(); toast('已移除二维码'); });
+    syncers.push(syncQr);
     $('dpi').addEventListener('change', (e) => { state.dpi = +e.target.value; onChange('dpi'); });
     syncers.push(() => { $('dpi').value = state.dpi; });
 
@@ -311,6 +342,13 @@
     };
   }
 
+  function syncQr() {
+    const r = images.qr;
+    $('qrPrev').hidden = !r; $('qrDel').hidden = !r; $('qrAddTxt').textContent = r ? '' : '二维码';
+    $('qrAdd').classList.toggle('has', !!r);
+    if (r) $('qrImg').src = r.previewUrl;
+  }
+
   function syncLogo() {
     const r = images.logo;
     $('logoPrev').hidden = !r; $('logoDel').hidden = !r;
@@ -360,7 +398,7 @@
   function renderMain() {
     hidePop();
     const pg = curPage();
-    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'main' });
+    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main' });
     mainReport = r;
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
     $('canvas').replaceChildren(div);
@@ -468,7 +506,7 @@
     const st = { ...state, guides: false };
     const frag = document.createDocumentFragment(); filmReports.length = 0;
     ps.forEach((pg, i) => {
-      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'f' + i });
+      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'f' + i });
       filmReports.push({ pg, r });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb' + (i === state.page ? ' on' : ''); b.dataset.i = i;
       const h = 64, w = Math.round(h * r.size.tw / r.size.th);
@@ -509,7 +547,8 @@
       else if (filmReports.some(({ pg }) => resolveImg(pg.key))) items.push(['ok', '照片清晰度足够印刷']);
       const hidden = filmReports.filter(({ r }) => r.report.imageHidden);
       const mtHidden = hidden.filter(({ pg }) => pg.kind === 'month' && (state.monthTexts[pg.month - 1] || []).some((x) => x));
-      if (mtHidden.length) items.push(['warn', `${mtHidden.slice(0, 3).map(({ pg }) => pg.label).join('、')}的文字较长，放不下照片，已隐藏照片；请缩短文字或把文字大小调回 100%`]);
+      if (state.strip.on && hidden.length) items.push(['warn', '加了企业信息条后放不下上下排的照片，已隐藏照片；建议把照片放到左侧或右侧']);
+      else if (mtHidden.length) items.push(['warn', `${mtHidden.slice(0, 3).map(({ pg }) => pg.label).join('、')}的文字较长，放不下照片，已隐藏照片；请缩短文字或把文字大小调回 100%`]);
       else if (hidden.length) items.push(['warn', `这个尺寸放不下照片和日历，已隐藏照片，建议把照片放到左侧或右侧`]);
     }
     if (logoRec()) {
@@ -520,6 +559,17 @@
       if (filmReports.some(({ r }) => r.report.logoDropped)) items.push(['warn', '封面放不下标志，已省略；可以把照片调小一点']);
     }
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
+    if (state.strip.on) {
+      const rs = filmReports.map(({ r }) => r.report);
+      if (rs.some((r) => r.stripOmitted)) items.push(['warn', '小台历的年历海报放不下企业信息条，已省略；建议换大一点的尺寸']);
+      const dropped = [...new Set(rs.flatMap((r) => r.stripDropped || []))];
+      if (dropped.length) items.push(['warn', `信息条放不下${dropped.join('和')}，已省略；可以缩短文字、选「加大」或换大一点的尺寸`]);
+      if (state.strip.size === 'big' && rs.some((r) => r.stripReduced)) items.push(['', '部分页面空间不够，信息条已自动改小']);
+      const q = rs.map((r) => r.qr).filter(Boolean);
+      if (q.length && Math.min(...q.map((x) => x.w)) < 15) items.push(['warn', `二维码印出来约 ${Math.round(Math.min(...q.map((x) => x.w)))} 毫米，偏小，扫码可能不灵；建议选「加大」`]);
+      else if (q.length) items.push(['ok', `二维码约 ${Math.round(Math.min(...q.map((x) => x.w)))} 毫米，扫码清楚`]);
+      if (!state.strip.name && !state.strip.phone) items.push(['warn', '企业信息条还没填公司名称和电话']);
+    }
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
     $('preflight').innerHTML = items.map(([c, t]) => `<span class="${c}">${t}</span>`).join('');
@@ -860,7 +910,7 @@
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
     // 封面缩略图（与页面同一套排版）
     try {
-      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'drw' });
+      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw' });
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
@@ -1101,7 +1151,7 @@
   /** 套用模板：按印刷分辨率重新绘制每一页的配图 */
   async function applyTemplate(t) {
     closeViewer(); enterEditor();
-    Object.assign(state, tplState(t), { guides: true, headerText: state.headerText, monthTexts: state.monthTexts });
+    Object.assign(state, tplState(t), { guides: true, headerText: state.headerText, monthTexts: state.monthTexts, strip: state.strip });
     for (const k of photoKeys()) dropRecord(k); // 企业标志和页眉文字保留
     save(); syncers.forEach((f) => f());
     const ps = pages();
@@ -1199,9 +1249,9 @@
 
   const workName = () => `${state.year}年${state.mode === 'set' ? '台历' : '年历'}_${L.PAPERS[state.paper].name.replace(/\s·\s/g, '')}`;
   async function ensureExportUrls(ps) {
-    for (const r of [...ps.map((pg) => resolveImg(pg.key)), logoRec()]) if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob);
+    for (const r of [...ps.map((pg) => resolveImg(pg.key)), logoRec(), qrRec()]) if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob);
   }
-  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, logo: logoRec, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...extra });
+  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...extra });
   let busy = false;
 
   async function runExport(kind) {
@@ -1313,7 +1363,7 @@
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }
     if (recs && recs.length && (loggedIn() || guestBack)) renderAll();
-    syncLogo();
+    syncLogo(); syncQr();
     if (guestBack) { renderAcct(); setSyncState(''); }
     lastSig = sig(); save();
     if (!loggedIn() && sync.uid && !sync.dirty) await clearLocal(); // 在别处退出过：清掉本机副本

@@ -869,3 +869,20 @@ body.folded .fold:hover { background: rgba(123,26,44,.06); }
 .photo-tools { gap: 4px; padding: 6px; }
 .photo-tools .chip { padding: 7px 9px; }
 .photo-tools .tool { width: 36px; height: 36px; }
+
+/* ================= 企业信息条 ================= */
+.strip-field { margin-top: 20px; padding-top: 16px; border-top: 1px dashed rgba(123,26,44,.15); }
+.strip-field > .switch { margin-top: 0; font-family: var(--serif); font-size: 18px; letter-spacing: .08em; flex-wrap: wrap; }
+.strip-field > .switch small { flex-basis: 100%; padding-left: 52px; margin-top: -2px; font-family: var(--ui); font-size: 17px; letter-spacing: 0; color: var(--faint); }
+.strip-body { margin-top: 12px; display: grid; gap: 8px; animation: toolsIn .25s ease; }
+.strip-colors { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 4px; }
+.strip-colors button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; background: none; padding: 3px; cursor: pointer; transition: transform .12s, border-color .18s; }
+.strip-colors button:active { transform: scale(.92); }
+.strip-colors button i { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.strip-colors button i.light { background: var(--paper); box-shadow: inset 0 0 0 1.5px var(--wine-1); }
+.strip-colors button.on { border-color: var(--wine-1); }
+.strip-colors button.on i { transform: scale(.86); transition: transform .25s cubic-bezier(.3,1.5,.5,1); }
+.strip-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 4px; }
+.qr-row { margin-top: 0; }
+.qr-tile { min-width: 112px; }
+.qr-tile.has .logo-prev, .qr-tile.has .logo-prev img { height: 50px; width: 50px; }

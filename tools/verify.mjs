@@ -144,6 +144,46 @@ console.log(`\n每月文字检查 ${mtChecked} 页，问题 ${mtProblems.length}
 for (const p of mtProblems.slice(0, 10)) console.log('   ', p);
 if (mtProblems.length) fail++;
 
+/* ---- 企业信息条：所有纸张 × 配图 × 大小 × 内容长短 × 标志 / 二维码，不越界、不压字、正文不进信息条 ---- */
+const STRIPS = {
+  短: { name: '星征程', slogan: '', phone: '0759-1234567', addr: '' },
+  常见: { name: '湛江星征程气体有限公司', slogan: '气源稳行，岁岁相伴', phone: '服务热线：0759-1234567', addr: '湛江市赤坎区海滨大道北128号' },
+  长: { name: '广东省湛江市星征程工业气体有限公司', slogan: '高纯气体 · 液氧液氮 · 全域配送', phone: '24 小时服务热线：0759-1234567', addr: '广东省湛江市赤坎区海滨大道北 128 号星征程大厦' }
+};
+let stChecked = 0; const stProblems = []; const stInfo = { 隐藏照片: 0 }; let minNamePt = 99;
+for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) for (const imgFull of [false, true]) for (const size of ['std', 'big'])
+  for (const [cn, c] of Object.entries(STRIPS)) for (const withLogo of [false, true]) for (const withQr of [false, true]) for (const mode of ['set', 'yearOne']) {
+    const s = { ...base, paper, imgPos, imgFull, mode, year: 2027, headerText: cn === '长' ? '星征程 · 气源稳行，岁岁相伴' : '', strip: { on: true, size, style: 'red', ...c } };
+    const ctx = { image: fakeImg, collect: true, logo: withLogo ? () => ({ w: 1600, h: 400, previewUrl: 'x' }) : null, qr: withQr ? () => ({ w: 600, h: 600, previewUrl: 'x' }) : null };
+    const pages = mode === 'yearOne' ? [{ kind: 'year' }] : [{ kind: 'cover' }, { kind: 'month', month: 1 }, { kind: 'month', month: 2 }, { kind: 'month', month: 9 }];
+    for (const pg of pages) {
+      const r = L.renderPage(s, pg, ctx); stChecked++;
+      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${size === 'big' ? '加大' : '标准'}|${cn}${withLogo ? '+标志' : ''}${withQr ? '+码' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}`;
+      if (r.report.violations.length) { stProblems.push(`${where} 越界/过小：${r.report.violations[0].str}（${r.report.violations[0].role}）`); continue; }
+      if (r.report.stripOmitted) { if (!(paper === 'deskS' && pg.kind === 'year')) stProblems.push(`${where} 省略了信息条`); stInfo['省略信息条'] = (stInfo['省略信息条'] || 0) + 1; continue; }
+      if (r.report.imageHidden && !L.renderPage({ ...s, strip: null }, pg, ctx).report.imageHidden) stInfo['因信息条隐藏照片'] = (stInfo['因信息条隐藏照片'] || 0) + 1;
+      if (r.report.stripReduced) stInfo['变窄'] = (stInfo['变窄'] || 0) + 1;
+      if (r.report.stripDropped) stInfo['省略' + r.report.stripDropped.join('')] = (stInfo['省略' + r.report.stripDropped.join('')] || 0) + 1;
+      if (r.report.stripLayout) stInfo['排法' + r.report.stripLayout] = (stInfo['排法' + r.report.stripLayout] || 0) + 1;
+      if (r.report.imageHidden) stInfo.隐藏照片++;
+      if (r.report.stripName) minNamePt = Math.min(minNamePt, r.report.stripName.pt);
+      const sh = L.stripHeight(r.report.stripReduced || size, L.PAPERS[paper].w, L.PAPERS[paper].h), y0 = r.size.h - sh, e = 0.05;
+      const strip = r.report.texts.filter((t) => t.role && t.role.startsWith('strip'));
+      const body = r.report.texts.filter((t) => !(t.role && t.role.startsWith('strip')));
+      const intrude = body.find((t) => t.y + t.h > y0 + e);
+      if (intrude) stProblems.push(`${where} 正文「${intrude.str}」压进信息条`);
+      const boxes = [...strip, ...(r.report.logo ? [{ str: '标志', ...r.report.logo }] : []), ...(r.report.qr ? [{ str: '二维码', ...r.report.qr }] : [])];
+      for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+        const a = boxes[i], b = boxes[j];
+        if (a.x < b.x + b.w - e && a.x + a.w > b.x + e && a.y < b.y + b.h - e && a.y + a.h > b.y + e) { stProblems.push(`${where} 「${a.str}」与「${b.str}」重叠`); i = boxes.length; break; }
+      }
+      if (withLogo && !(r.report.logo && r.report.logo.inStrip)) stProblems.push(`${where} 标志不在信息条里`);
+    }
+  }
+console.log(`\n企业信息条检查 ${stChecked} 页，问题 ${stProblems.length} 处；${JSON.stringify(stInfo)}；公司名称最小 ${minNamePt}pt`);
+{ const g = {}; for (const p of stProblems) { const parts = p.split(/ (?=[^ ]*$)|(?<=\|[^ |]*) /)[0].split('|'); const pg = parts[4] || ''; const why = p.includes('越界') ? '越界:' + (p.match(/（(\w+)）$/) || [])[1] : p.includes('压进') ? '正文压进信息条' : p.includes('重叠') ? '重叠' : '其他'; const k = `${parts[0]}|${pg.startsWith('year') ? '年历' : pg === 'cover' ? '封面' : '月页'}|${why}`; g[k] = (g[k] || 0) + 1; } for (const [k, n] of Object.entries(g).sort()) console.log('   ', n, k); }
+if (stProblems.length) fail++;
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

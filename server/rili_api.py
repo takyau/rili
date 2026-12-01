@@ -30,7 +30,7 @@ MAX_IMG = 25 * 1024 * 1024          # 单张照片上限
 MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限
 MAX_JSON = 256 * 1024               # 设计数据上限
 HASH_RE = re.compile(r'^[0-9a-f]{64}$')
-KEY_RE = re.compile(r'^(all|cover|year|logo|m([1-9]|1[0-2]))$')
+KEY_RE = re.compile(r'^(all|cover|year|logo|qr|m([1-9]|1[0-2]))$')
 SAMPLE_RE = re.compile(r'^img/samples/[a-z0-9-]{1,40}\.jpg$')
 TYPES = {'image/jpeg': b'\xff\xd8\xff', 'image/png': b'\x89PNG', 'image/webp': b'RIFF'}
 
@@ -138,7 +138,7 @@ class Store:
 def clean_project(body):
     st = body.get('state')
     imgs = body.get('images')
-    if not isinstance(st, dict) or not isinstance(imgs, dict) or len(imgs) > 16:
+    if not isinstance(st, dict) or not isinstance(imgs, dict) or len(imgs) > 18:
         raise ApiError(400, '台历数据不完整')
     out = {}
     for k, m in imgs.items():

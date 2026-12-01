@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=29">
+<link rel="stylesheet" href="css/app.css?v=30">
 </head>
 <body>
 <header class="topbar">
@@ -164,6 +164,31 @@
         <button class="logo-tile" type="button" id="logoAdd" title="每一页都会放上标志，建议用透明底 PNG"><span class="logo-prev" id="logoPrev" hidden><img id="logoImg" alt="已上传的标志"></span><span id="logoAddTxt">企业标志</span></button>
         <button class="logo-del" type="button" id="logoDel" hidden aria-label="移除标志" title="移除标志"></button>
       </div>
+      <div class="strip-field">
+        <label class="switch"><input type="checkbox" id="stripOn"><i aria-hidden="true"></i>企业信息条<small>每页底部印公司名称、电话</small></label>
+        <div class="strip-body" id="stripBody" hidden>
+          <input type="text" id="stName" maxlength="24" placeholder="公司名称（印得最大）" aria-label="公司名称" autocomplete="organization">
+          <input type="text" id="stSlogan" maxlength="20" placeholder="宣传语（可不写）" aria-label="宣传语">
+          <input type="text" id="stPhone" maxlength="24" placeholder="电话，如：服务热线 0759-1234567" aria-label="电话" autocomplete="tel">
+          <input type="text" id="stAddr" maxlength="32" placeholder="地址" aria-label="地址" autocomplete="street-address">
+          <div class="strip-colors" id="stStyle" role="group" aria-label="信息条颜色">
+            <button type="button" data-v="red" title="中国红"><i style="--c:#B3202A"></i></button>
+            <button type="button" data-v="wine" title="酒红"><i style="--c:#7B1A2C"></i></button>
+            <button type="button" data-v="blue" title="商务蓝"><i style="--c:#1D3F7A"></i></button>
+            <button type="button" data-v="green" title="墨绿"><i style="--c:#1F5A47"></i></button>
+            <button type="button" data-v="gold" title="金棕"><i style="--c:#8C6229"></i></button>
+            <button type="button" data-v="light" title="浅色（不铺底色）"><i class="light"></i></button>
+          </div>
+          <div class="strip-row">
+            <div class="seg" id="stSize" aria-label="信息条大小"><button data-v="std">标准</button><button data-v="big">加大</button></div>
+            <div class="logo-row qr-row">
+              <input type="file" id="qrFile" accept="image/png,image/jpeg,image/webp" hidden>
+              <button class="logo-tile qr-tile" type="button" id="qrAdd" title="印在信息条右侧，建议用清晰的二维码图片"><span class="logo-prev" id="qrPrev" hidden><img id="qrImg" alt="已上传的二维码"></span><span id="qrAddTxt">二维码</span></button>
+              <button class="logo-del" type="button" id="qrDel" hidden aria-label="移除二维码" title="移除二维码"></button>
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
 
     <details class="more">
@@ -243,17 +268,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=29"></script>
-<script src="js/data/holidays.js?v=29"></script>
-<script src="js/calendar-core.js?v=29"></script>
-<script src="js/layout.js?v=29"></script>
-<script src="js/export.js?v=29"></script>
-<script src="js/print.js?v=29"></script>
-<script src="js/art.js?v=29"></script>
-<script src="js/templates.js?v=29"></script>
+<script src="js/data/lunar-data.js?v=30"></script>
+<script src="js/data/holidays.js?v=30"></script>
+<script src="js/calendar-core.js?v=30"></script>
+<script src="js/layout.js?v=30"></script>
+<script src="js/export.js?v=30"></script>
+<script src="js/print.js?v=30"></script>
+<script src="js/art.js?v=30"></script>
+<script src="js/templates.js?v=30"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=29"></script>
-<script src="js/wechat-share.js?v=29"></script>
+<script src="js/app.js?v=30"></script>
+<script src="js/wechat-share.js?v=30"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

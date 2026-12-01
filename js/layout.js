@@ -275,6 +275,144 @@
     return h;
   }
 
+  /* ---------- 企业信息条：每页底部一条醒目的广告条（银行、保险等常见做法） ----------
+   * 名称、宣传语、电话、地址、标志、二维码。正文区域整体让出信息条的高度，日历字号规则不变。 */
+  const STRIP_COLORS = { red: '#B3202A', wine: '#7B1A2C', blue: '#1D3F7A', green: '#1F5A47', gold: '#8C6229' };
+  const STRIP_NAME_GOLD = { red: 1, wine: 1 }; // 红底、酒红底：名称用金色
+  function stripHeight(size, W, H) { return size === 'big' ? clamp(H * 0.17, 21, 95) : size === 'slim' ? clamp(H * 0.085, 11.5, 40) : clamp(H * 0.11, 15, 62); }
+  /** 有信息条时，正文排版用的「页面高度」：正文底边离信息条留一点空 */
+  function contentH(s, H, ctx) {
+    const SH = ctx.stripInfo ? ctx.stripInfo.h : 0; if (!SH) return H;
+    const m = clamp(+s.margin || 10, 5, 40);
+    return H - SH + m - clamp(SH * 0.2, 3.5, 9);
+  }
+  function drawStrip(B, s, W, H, bleed, ctx) {
+    const st = s.strip || {}; const info = ctx.stripInfo; const h = info.h; const y0 = H - h;
+    const th = B.theme; const T = tierFor(W, H).month; const meta = pt(T.meta);
+    const color = st.style === 'light' ? null : (STRIP_COLORS[st.style] || STRIP_COLORS.red);
+    if (color) B.raw(`<rect x="${-bleed}" y="${f2(y0)}" width="${f2(W + 2 * bleed)}" height="${f2(h + bleed)}" fill="${color}"/>`);
+    else B.raw(`<line x1="${f2(clamp(+s.margin || 10, 5, 40))}" y1="${f2(y0)}" x2="${f2(W - clamp(+s.margin || 10, 5, 40))}" y2="${f2(y0)}" stroke="${th.accent}" stroke-width="0.5"/>`);
+    const fgName = color ? (STRIP_NAME_GOLD[st.style] ? '#F6DCA0' : '#FFFFFF') : th.accent;
+    const fgText = color ? '#FFFFFF' : th.sub;
+    const m = clamp(+s.margin || 10, 5, 40);
+    const topPad = clamp(h * 0.16, 2.5, 8), botSafe = clamp(h * 0.16, 3.5, 8); // 文字离裁切边至少 3.5 毫米
+    const box = { x: m, y: y0 + topPad, w: W - 2 * m, h: h - topPad - botSafe };
+    const sb = { x: m - 0.05, y: y0 + 0.5, w: W - 2 * m + 0.1, h: h - 0.5 - 3 }; // 信息条内文字的边界
+    const gap = clamp(h * 0.25, 3, 10);
+    const name = String(st.name || '').trim(), slogan0 = String(st.slogan || '').trim();
+    const phone = String(st.phone || '').trim(), addr0 = String(st.addr || '').trim();
+    const logo = info.logo && info.logo(), qr = info.qr && info.qr();
+    const plate = (x, y, w, hh) => { if (color) B.raw(`<rect x="${f2(x - 1)}" y="${f2(y - 1)}" width="${f2(w + 2)}" height="${f2(hh + 2)}" rx="1.2" fill="#FFFFFF"/>`); };
+    const cs = meta, nsMin = meta * 1.2, LS = 0.06;
+    let right = W - m;
+    // 二维码：靠右，尽量大（距离裁切边至少 2.5 毫米）
+    if (qr) {
+      const q = Math.max(6, h - 2.5 - Math.max(2, topPad * 0.7));
+      const qy = H - 2.5 - q; plate(right - q, qy, q, q);
+      B.raw(`<image class="qr" href="${esc(ctx.preview ? qr.previewUrl : (qr.exportUrl || qr.previewUrl))}" x="${f2(right - q)}" y="${f2(qy)}" width="${f2(q)}" height="${f2(q)}" preserveAspectRatio="xMidYMid meet"/>`);
+      B.report.qr = { x: f2(right - q), y: f2(qy), w: f2(q), h: f2(q) };
+      right -= q + gap;
+    }
+    // 标志：靠左，白底衬托（色带上）。放不下文字时先把标志缩小
+    const logoBoxes = logo ? [W * 0.22, W * 0.14, W * 0.09].map((cap) => logoFit(logo, box.h, cap)).filter(Boolean) : [null];
+    let lb = logoBoxes[0], left = m + (lb ? lb.w + gap * 0.8 : 0), avail = right - left;
+    const drawLogoNow = () => {
+      if (!lb) return;
+      const ly = box.y + (box.h - lb.h) / 2; plate(m, ly, lb.w, lb.h);
+      drawLogo(B, logo, ctx, m, ly, lb); B.report.logo.inStrip = true;
+    };
+    if (!name && !slogan0 && !phone && !addr0) {
+      drawLogoNow();
+      if (ctx.preview && !logo && !qr) B.text(W / 2, box.y + box.h / 2 + meta * 0.35, '企业信息条：在左侧填写公司名称、电话、地址', meta, { anchor: 'middle', fill: fgText, opacity: 0.7 });
+      return;
+    }
+    const nw = (ns) => emWidth(name, LS) * ns;
+    const SEP = '　';
+    /* 候选排法（都放得下时，选公司名称最大的那一种）：
+     *   A  一行：名称 / 宣传语（左）+ 电话 / 地址（右，上下两行）
+     *   B1 两行：名称 + 宣传语（上）、电话　地址（下）
+     *   B2 两行：名称（上，独占一行）、宣传语　电话　地址（下）
+     *   B3 三行：名称、宣传语、电话　地址
+     *   放不下时才省略：先省略宣传语，再省略地址 */
+    const planFor = (avail) => {
+      const plans = [];
+      const fitNs = (maxH, maxW) => name ? Math.min(maxH / 0.88, maxW / Math.max(1, emWidth(name, LS))) : 0;
+      // 名称下面跟 n 行小字时，名称字号最大可以是多少（名称字身 ns × 1.0，行距 1.5）
+      const nsUnder = (n) => n ? (box.h - (cs * 0.5 + cs + (n - 1) * cs * 1.5)) * 0.88 : box.h;
+      const okNs = (ns) => !name || ns >= nsMin - 1e-6;
+      for (const [slogan, addr, dropped] of [[slogan0, addr0, 0], ['', addr0, 1], ['', '', 2]]) {
+        if (dropped && !(dropped === 1 ? slogan0 : addr0)) continue;
+        const contact = [phone, addr].filter(Boolean);
+        // A
+        {
+          const cw = contact.length ? Math.max(...contact.map((l) => emWidth(l) * cs)) : 0;
+          const cH = contact.length ? cs + (contact.length - 1) * cs * 1.45 : 0;
+          const a2 = avail - (cw ? cw + gap : 0);
+          const ns = fitNs(Math.min(box.h * 0.78, slogan && name ? nsUnder(1) : box.h), a2);
+          plans.push({ kind: 'A', dropped, slogan, addr, ns, cw, cH, ok: a2 > 0 && cH <= box.h + 0.01 && okNs(ns) && (!slogan || emWidth(slogan) * cs <= a2) });
+        }
+        const joined = (arr) => arr.filter(Boolean).join(SEP);
+        // B1：名称 + 宣传语同一行
+        {
+          const row2 = joined(contact); const r2H = row2 ? cs * 1.55 : 0;
+          const sW = slogan ? (name ? cs * 1.2 : 0) + emWidth(slogan) * cs : 0;
+          const ns = fitNs(Math.min(nsUnder(row2 ? 1 : 0), box.h * 0.62), avail - sW);
+          plans.push({ kind: 'B1', dropped, slogan, addr, ns, rows: [row2].filter(Boolean), inline: slogan, ok: okNs(ns) && avail - sW > 0 && (!row2 || emWidth(row2) * cs <= avail + 0.01) });
+        }
+        // B2：名称独占一行，宣传语并入第二行
+        {
+          const row2 = joined([slogan, ...contact]); const r2H = row2 ? cs * 1.55 : 0;
+          const ns = fitNs(nsUnder(row2 ? 1 : 0), avail);
+          plans.push({ kind: 'B2', dropped, slogan, addr, ns, rows: [row2].filter(Boolean), ok: okNs(ns) && (!row2 || emWidth(row2) * cs <= avail + 0.01) });
+        }
+        // B3：三行
+        if (slogan && contact.length) {
+          const row3 = joined(contact); const r2H = cs * 1.5 + cs * 1.55;
+          const ns = fitNs(nsUnder(2), avail);
+          plans.push({ kind: 'B3', dropped, slogan, addr, ns, rows: [slogan, row3], ok: okNs(ns) && emWidth(slogan) * cs <= avail + 0.01 && emWidth(row3) * cs <= avail + 0.01 });
+        }
+      }
+      return plans;
+    };
+    const best = (plans) => { const ok = plans.filter((p) => p.ok); if (!ok.length) return null; const d = Math.min(...ok.map((p) => p.dropped)); return ok.filter((p) => p.dropped === d).sort((a, b) => b.ns - a.ns || (a.kind === 'A' ? -1 : 1))[0]; };
+    let plans = null, P0 = null;
+    for (const cand of logoBoxes) {
+      lb = cand; left = m + (lb ? lb.w + gap * 0.8 : 0); avail = right - left;
+      plans = planFor(avail); P0 = best(plans);
+      if (P0 && P0.dropped === 0) break;
+      if (P0 && cand === logoBoxes[logoBoxes.length - 1]) break;
+    }
+    if (!P0) P0 = plans.filter((p) => p.kind === 'B2').pop() || plans[plans.length - 1]; // 实在放不下：只留名称和电话，宁可报越界也不重叠
+    drawLogoNow();
+    if (P0.ns && P0.ns < nsMin) P0.ns = nsMin; // 再小就不醒目了：宁可报越界，也不缩成小字
+    if (P0.slogan !== slogan0) B.report.stripDropped = (B.report.stripDropped || []).concat('宣传语');
+    if (P0.addr !== addr0) B.report.stripDropped = (B.report.stripDropped || []).concat('地址');
+    const nameOpt = () => ({ ls: LS, weight: 700, fill: fgName, bounds: sb, role: 'strip-name', minPt: T.meta });
+    const txt = (x, y, str, o = {}) => B.text(x, y, str, cs, { fill: fgText, opacity: color ? 0.92 : 0, bounds: sb, role: 'strip', minPt: T.meta, ...o });
+    if (P0.kind === 'A') {
+      const lines = [phone, P0.addr].filter(Boolean);
+      let by = box.y + (box.h - P0.cH) / 2 + cs * 0.88;
+      for (const l of lines) { txt(right, by, l, { anchor: 'end' }); by += cs * 1.45; }
+      const under = name ? P0.ns * 0.12 + cs * 0.5 : 0; // 名称字身下沿到下一行字顶
+      const stackH = (name ? P0.ns * 0.88 : 0) + (P0.slogan ? under + cs : 0);
+      let y = box.y + (box.h - stackH) / 2;
+      if (name) { y += P0.ns * 0.88; B.text(left, y, name, P0.ns, nameOpt()); }
+      if (P0.slogan) { y += under + cs * 0.88; txt(left, y, P0.slogan); }
+    } else {
+      const rows = P0.rows;
+      const under = name ? P0.ns * 0.12 + cs * 0.5 : 0;
+      const total = (name ? P0.ns * 0.88 : 0) + (rows.length ? under + cs + (rows.length - 1) * cs * 1.5 : 0);
+      let y = box.y + (box.h - total) / 2;
+      if (name) {
+        y += P0.ns * 0.88; const r = B.text(left, y, name, P0.ns, nameOpt());
+        if (P0.inline) txt(left + r.w + cs * 1.2, y, P0.inline);
+      } else if (P0.inline) { y += cs * 0.88; txt(left, y, P0.inline); }
+      rows.forEach((row, i) => { y += i === 0 ? (name ? under + cs * 0.88 : cs * 0.88) : cs * 1.5; txt(left, y, row); });
+    }
+    if (name) B.report.stripName = { pt: f2(P0.ns / PT) };
+    B.report.stripLayout = P0.kind + (P0.dropped ? '-' : '');
+  }
+
   /** 每月文字：{ t: 主题, s: 一句话 }，都没填则为 null */
   function monthText(s, month) {
     const m = Array.isArray(s.monthTexts) ? s.monthTexts[month - 1] : null;
@@ -302,7 +440,7 @@
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
     const B = Builder(s, 'month', ctx.collect);
-    const th = B.theme; const R = regions(s, W, H, bleed);
+    const th = B.theme; const R = regions(s, W, contentH(s, H, ctx), bleed);
     const sc = clamp(+s.textScale || 1, 0.85, 1.3);
     const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
     const weeks = C.monthGrid(year, month, ws);
@@ -535,7 +673,7 @@
     const { w: W, h: H } = pageSize(s);
     const bleed = BLEED;
     const B = Builder(s, 'year', ctx.collect);
-    const th = B.theme; const R = regions(s, W, H, bleed);
+    const th = B.theme; const R = regions(s, W, contentH(s, H, ctx), bleed);
     const sc = clamp(+s.textScale || 1, 0.85, 1.3);
     const year = s.year; const ws = +s.weekStart === 0 ? 0 : 1;
     const arr = C.arrangement(year);
@@ -688,6 +826,7 @@
    * 这样预览、打印、印刷文件的图片裁切与文字位置完全一致。
    */
   function finish(B, s, W, H, bleed, R, ctx) {
+    if (ctx.stripInfo) drawStrip(B, s, W, H, bleed, ctx);
     if (ctx.preview && s.guides !== false) {
       const P = PAPERS[s.paper] || PAPERS.deskL;
       // 安全区（蓝色虚线）：文字不出此线
@@ -715,7 +854,8 @@
     const th = B.theme;
     const cr = ctx.coverRatio != null ? ctx.coverRatio : Math.max(+s.imgRatio || 0.45, 0.62);
     const s2 = s.imgPos && s.imgPos !== 'none' ? { ...s, imgRatio: cr } : s;
-    const R = regions(s2, W, H, bleed);
+    const Hc = contentH(s, H, ctx);
+    const R = regions(s2, W, Hc, bleed);
     const T = tierFor(W, H).month;
     const year = s.year;
     B.raw(`<rect x="${-bleed}" y="${-bleed}" width="${W + 2 * bleed}" height="${H + 2 * bleed}" fill="${th.paper}"/>`);
@@ -756,7 +896,10 @@
     B.text(cal.x, y, line2, meta, { ls: 0.3, fill: th.sub, bounds: bx, role: 'meta', minPt: T.meta });
     if (header) fitHeader(B, header, cal.x, y + meta * 1.5, cal.w, meta, T.meta);
     if (emWidth(CREDIT) * cSize <= cal.w) drawCredit(B, cal.x + cal.w, cal.y + cal.h - cSize * 0.12, cSize, 'end', cal);
-    else drawCredit(B, R.content.x + R.content.w, H - Math.max(5, R.m * 0.5) - cSize * 0.12, cSize, 'end', { x: 3, y: 3, w: W - 6, h: H - 6 }); // 文字栏太窄：放到底部留白
+    else { // 文字栏太窄：放到底部留白（有企业信息条时，紧贴在信息条上方）
+      const base = ctx.stripInfo ? H - ctx.stripInfo.h - 1.2 : Hc - Math.max(5, R.m * 0.5) - cSize * 0.12;
+      drawCredit(B, R.content.x + R.content.w, base, cSize, 'end', { x: 3, y: 3, w: W - 6, h: base + 0.5 - 3 });
+    }
     B.report.sizes = { tier: tierFor(W, H).name, datePt: f2(big / PT), subPt: 0, weekPt: 0, metaPt: f2(meta / PT), minDate: 0 };
     return finish(B, s, W, H, bleed, R, ctx);
   }
@@ -766,6 +909,27 @@
    * 收窄到 15% 仍不够则暂时隐藏配图——文字可读性优先于图片面积。
    */
   function renderPage(s, page, ctx = {}) {
+    // 企业信息条：标志移到信息条里；「加大」放不下正文时自动改为「标准」
+    if (s.strip && s.strip.on && !ctx.stripInfo) {
+      const { w: W, h: H } = pageSize(s);
+      const mk = (size) => ({ h: stripHeight(size, W, H), size, logo: ctx.logo, qr: ctx.qr });
+      const bad = (r) => r.report.violations.length || r.report.tooSmall || r.report.imageHidden;
+      const size = s.strip.size === 'big' ? 'big' : 'std';
+      // 正文放不下时逐级变窄：加大 → 标准 → 窄条；正文的字号下限始终优先
+      const order = size === 'big' ? ['big', 'std', 'slim'] : ['std', 'slim'];
+      let first = null;
+      for (const sz of order) {
+        const r = renderPage(s, page, { ...ctx, logo: null, stripInfo: mk(sz) });
+        if (!bad(r)) { if (sz !== size) r.report.stripReduced = sz; return r; }
+        if (!first) first = r;
+      }
+      // 最窄的信息条也会让日期字号低于下限（小台历的年历海报）：这一页不放信息条，标志回到页眉，由印前检查提示
+      if (first.report.violations.length || first.report.tooSmall) {
+        const r0 = renderPage({ ...s, strip: { ...s.strip, on: false } }, page, ctx);
+        if (!r0.report.violations.length && !r0.report.tooSmall) { r0.report.stripOmitted = true; return r0; }
+      }
+      return first;
+    }
     // 全年一页：标志 / 页眉在标题行右侧放不下时，改为单独一行
     // 全年一页：放了标志 → 先试标题行右侧；没放标志 → 保持原版式（页眉单独一行），放不下才改到右侧
     if (page.kind === 'year' && !ctx.yearMode) {
@@ -819,5 +983,5 @@
   }
 
 
-  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT };
+  root.CalLayout = { PAPERS, THEMES, FONTS, TIERS, tierFor, PT, pageSize, placeImage, renderPage, pagesFor, regions, emWidth, CREDIT, STRIP_COLORS, stripHeight };
 })(typeof window !== 'undefined' ? window : globalThis);

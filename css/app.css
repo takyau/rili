@@ -1231,3 +1231,10 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .v3d-mark { opacity: .7; }
 .v3d-mark .cobrand .lg-f img { filter: brightness(0) opacity(.85); }
 .v3d-mark .cobrand i { color: var(--faint); }
+
+/* 部件说明（台历底座 / 挂板 / 上牌下牌 · 不随内页翻动）：浮在部件上，不占位置；悬停或点一下才出现 */
+.stack .piece { position: relative; }
+.stack .piece > .piece-note { position: absolute; left: 50%; top: 50%; translate: -50% -50%; height: auto; margin: 0; padding: 4px 16px; line-height: 1.6; background: rgba(255,255,255,.96); border-radius: 999px; background: rgba(255,255,255,.92); color: var(--sub); box-shadow: 0 4px 14px rgba(40,20,10,.16); pointer-events: none; opacity: 0; transition: opacity .25s ease; z-index: 3; }
+.stack .piece > .piece-note::before, .stack .piece > .piece-note::after { display: none; }
+@media (hover: hover) { .stack .piece:hover > .piece-note { opacity: 1; transition-delay: .25s; } }
+.stack .piece.note-on > .piece-note { opacity: 1; }

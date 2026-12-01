@@ -667,9 +667,14 @@
       } else stack.append(pd);
     }
     if (defs.length) {
+      // 说明不占位置：浮在部件上，鼠标移上去（手机点一下）才出现；每种部件第一次出现时自己亮 2.6 秒
       const note = document.createElement('div'); note.className = 'piece-note';
       note.textContent = P.fu ? '上牌、下牌 · 不随内页翻动' : defs[0].id === 'board' ? '挂板 · 不随内页翻动' : '台历底座 · 不随内页翻动';
-      if (defs.every((d) => d.pos === 'above')) stack.prepend(note); else stack.append(note);
+      const host = stack.querySelector('.piece.' + defs[0].id); host.append(note);
+      const key = 'rili.noteSeen.' + (P.fu ? 'fu' : defs[0].id);
+      let seen = false; try { seen = !!sessionStorage.getItem(key); sessionStorage.setItem(key, '1'); } catch (e) { /* ignore */ }
+      if (!seen) { host.classList.add('note-on'); setTimeout(() => host.classList.remove('note-on'), 2600); }
+      host.addEventListener('click', () => { host.classList.add('note-on'); clearTimeout(host._nt); host._nt = setTimeout(() => host.classList.remove('note-on'), 2200); });
       stack.classList.add('has-' + (P.fu ? 'fu' : defs[0].id));
     }
     $('canvas').replaceChildren(stack);
@@ -679,7 +684,7 @@
     const cv = $('canvas'); const page = cv.querySelector('.page'); if (!page || !mainReport) return;
     const { tw, th } = mainReport.size; const cs = getComputedStyle(cv);
     const ph = pieceReports.reduce((a, p) => a + p.r.size.th, 0), tot = th + ph;
-    const extra = pieceReports.length ? 34 + (cv.querySelector('.coil') ? 14 : 0) + (cv.querySelector('.clip') ? 8 : 0) + (cv.querySelector('.piece.base') ? 12 : 0) : 0; // 说明文字、缝隙、线圈占的像素
+    const extra = pieceReports.length ? 4 + (cv.querySelector('.coil') ? 14 : 0) + (cv.querySelector('.clip') ? 8 : 0) + (cv.querySelector('.piece.base') ? 12 : 0) : 0; // 说明文字、缝隙、线圈占的像素
     const aw = cv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
     const padV = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
     const mobile = window.innerWidth <= 900;

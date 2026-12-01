@@ -1237,3 +1237,17 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .strip-body .strip-colors { margin-top: 2px; }
 /* 较窄的电脑屏幕、抽屉开着时：标题只留「2027 年台历 · 6月」，纸张尺寸不再挤成三行 */
 @media (min-width: 901px) and (max-width: 1280px) { body:not(.folded) .stage-bar .title small { display: none; } }
+
+/* 尺寸：分「台历」「挂历」两组，一行一个（图形 · 名称 …… 尺寸），文字不再挤出卡片 */
+.workspace .panel .sizes { display: flex; flex-direction: column; gap: 6px; }
+.size-group { margin: 6px 0 2px; font-size: 17px; color: var(--faint); letter-spacing: .2em; }
+.size-group:first-child { margin-top: 0; }
+.sizes .size { flex-direction: row; align-items: center; gap: 14px; min-height: 54px; padding: 8px 16px; text-align: left; border-color: transparent; background: #fff; }
+.sizes .size[hidden] { display: none; }
+.sizes .size .shape { flex: none; border-top-width: 2px; }
+.sizes .size .sz-t { flex: 1; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; min-width: 0; }
+.sizes .size b { display: inline; white-space: nowrap; }
+.sizes .size b em { font-style: normal; color: var(--faint); margin-left: 8px; font-weight: 400; }
+.sizes .size small { display: inline; white-space: nowrap; color: var(--sub); font-variant-numeric: tabular-nums; }
+.sizes .size:hover { border-color: rgba(123,26,44,.18); }
+.sizes .size.on { border-color: var(--wine-1); box-shadow: 0 0 0 1px var(--wine-1) inset; background: #fff; }

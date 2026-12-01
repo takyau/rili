@@ -104,8 +104,9 @@ for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom
       if (R.img && g.x < R.img.x + R.img.w - e && g.x + g.w > R.img.x + e && g.y < R.img.y + R.img.h - e && g.y + g.h > R.img.y + e) logoProblems.push(`${where} 标志压到照片`);
     }
   }
-console.log(`\n企业标志检查 ${logoChecked} 页，问题 ${logoProblems.length} 处；放不下页眉文字而省略 ${headerDropped.length} 页（只允许小台历年历海报）`);
-if (headerDropped.some((w) => !w.startsWith('小台历'))) { fail++; console.log('    省略页眉的页面超出预期：', headerDropped.filter((w) => !w.startsWith('小台历')).slice(0, 5)); }
+console.log(`\n企业标志检查 ${logoChecked} 页，问题 ${logoProblems.length} 处；放不下页眉文字而省略 ${headerDropped.length} 页（只允许小台历、方形台历的年历海报）`);
+const smallOk = (w) => /^(小台历|方形台历)/.test(w) && w.includes('|year|');
+if (headerDropped.some((w) => !smallOk(w))) { fail++; console.log('    省略页眉的页面超出预期：', headerDropped.filter((w) => !smallOk(w)).slice(0, 5)); }
 for (const p of logoProblems.slice(0, 8)) console.log('   ', p);
 if (logoProblems.length) fail++;
 

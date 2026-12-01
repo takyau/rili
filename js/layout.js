@@ -17,16 +17,19 @@
    * bindSafe = 顶部装订孔区域，此范围内不放任何文字（图片可以铺过去）。
    */
   const PAPERS = {
-    deskL: { name: '台历 · 横', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历' },
-    deskB: { name: '台历 · 银行款', w: 240, h: 135, kind: 'desk', bindSafe: 13, note: '银行、企业常用：内页 24×13.5 厘米，连底座成品 24×17.5 厘米' },
-    deskS: { name: '小台历 · 横', w: 180, h: 120, kind: 'desk', bindSafe: 12, note: '小巧，适合礼赠' },
-    deskP: { name: '台历 · 竖', w: 145, h: 205, kind: 'desk', bindSafe: 13, note: '竖版桌面台历（8 寸竖版，印厂常用 145×205）' },
+    // 排序按市场常见程度（印厂产品、电商与印刷厂资料里出现的频率）：小台历在前，大挂历在后
+    deskL: { name: '横版台历', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历（8 寸横版）' },
+    deskP: { name: '竖版台历', w: 145, h: 205, kind: 'desk', bindSafe: 13, note: '竖版桌面台历（8 寸竖版，印厂常用 145×205）' },
+    deskSq: { name: '方形台历', w: 145, h: 150, kind: 'desk', bindSafe: 13, note: '小巧的方形台历，照片台历、礼赠常用' },
+    deskB: { name: '银行款台历', w: 240, h: 135, kind: 'desk', bindSafe: 13, note: '银行、企业常用：内页 24×13.5 厘米，连底座成品 24×17.5 厘米' },
     desk10: { name: '10 寸台历', w: 254, h: 190, kind: 'desk', bindSafe: 14, note: '大号横版台历（10 寸，254×190）' },
-    wallA4: { name: 'A4 挂历', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },
-    wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '大号挂历，远看清晰' },
+    wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '主流商务挂历' },
     wallXL: { name: '超大挂历', w: 420, h: 570, kind: 'wall', bindSafe: 18, note: '超大款挂历（420×570），客厅、办公室' },
     // 福牌挂历（大六开）：上牌福牌 + 12 张月历订在下牌上 + 下牌广告位。成品约 42×76 厘米（银行采购规格），内页尺寸以印厂为准
-    wallFu: { name: '福牌挂历', w: 420, h: 390, card: '42×76', kind: 'wall', fu: true, bindSafe: 15, note: '银行、企业常用：成品约 42×76 厘米（上牌 27 + 内页 39 + 下牌广告 10），以印厂为准' }
+    wallFu: { name: '福牌挂历', w: 420, h: 390, card: '42×76', kind: 'wall', fu: true, bindSafe: 15, note: '银行、企业常用：成品约 42×76 厘米（上牌 27 + 内页 39 + 下牌广告 10），以印厂为准' },
+    wallA4: { name: 'A4 挂历', tag: '家用打印', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },
+    // 旧尺寸：没找到市场依据，不再列出；之前选了它的作品照常打开
+    deskS: { name: '小台历 · 横', w: 180, h: 120, kind: 'desk', bindSafe: 12, hidden: true, note: '旧尺寸' }
   };
 
   const BLEED = 3; // 印刷标准出血

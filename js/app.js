@@ -9,7 +9,7 @@
   const STORE_KEY = 'rlgf.settings.v3';
 
   /* ================= 设置与旧缓存清理 ================= */
-  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
+  const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskSq: ['top', 0.45], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
     year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
@@ -157,17 +157,20 @@
   function buildControls() {
     // 尺寸卡片
     const sz = $('sizes');
+    // 分「台历」「挂历」两组，按常见程度排；一行一个：图形 · 名称 …… 尺寸
+    let lastKind = '';
     for (const [k, p] of Object.entries(L.PAPERS)) {
+      if (p.kind !== lastKind && !p.hidden) { lastKind = p.kind; const g = document.createElement('p'); g.className = 'size-group'; g.textContent = p.kind === 'desk' ? '台历' : '挂历'; sz.appendChild(g); }
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
-      const sc = 40 / Math.max(p.w, p.h);
-      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span><b>${p.name}</b><small>${p.card || `${p.w / 10}×${p.h / 10}`} 厘米</small></span>`;
+      const sc = 30 / Math.max(p.w, p.h);
+      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span class="sz-t"><b>${p.name}${p.tag ? `<em>${p.tag}</em>` : ''}</b><small>${p.card || `${p.w / 10}×${p.h / 10}`} 厘米</small></span>`;
       b.title = p.note; sz.appendChild(b);
     }
     sz.addEventListener('click', (e) => {
       const b = e.target.closest('.size'); if (!b || b.dataset.v === state.paper) return;
       state.paper = b.dataset.v; [state.imgPos, state.imgRatio] = RECOMMEND[state.paper] || ['top', 0.45]; onChange('paper');
     });
-    syncers.push(() => sz.querySelectorAll('.size').forEach((b) => b.classList.toggle('on', b.dataset.v === state.paper)));
+    syncers.push(() => sz.querySelectorAll('.size').forEach((b) => { b.classList.toggle('on', b.dataset.v === state.paper); b.hidden = !!L.PAPERS[b.dataset.v].hidden && b.dataset.v !== state.paper; }));
 
     for (let y = C.YEAR_MIN; y <= C.YEAR_MAX; y++) $('year').add(new Option(`${y} ${C.zodiacOf(y)}年`, y));
     $('year').addEventListener('change', (e) => { state.year = +e.target.value; onChange('year'); });

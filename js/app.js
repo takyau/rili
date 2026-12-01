@@ -351,7 +351,42 @@
         else if (e.key === '0') setView(1);
       }
     });
-    $('film').addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) goPage(+t.dataset.i); });
+    $('film').addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t && !filmDragged) goPage(+t.dataset.i); });
+    /* 缩略图条：鼠标按住左右拖（松手带一点惯性，慢慢停下）；滚轮上下滚也会横向移动。手机本来就能用手指划。 */
+    let filmDragged = false;
+    {
+      const f = $('film'); let d = null, raf = 0;
+      const stopGlide = () => { cancelAnimationFrame(raf); raf = 0; };
+      f.addEventListener('pointerdown', (e) => {
+        if (e.pointerType !== 'mouse' || e.button !== 0) return;
+        stopGlide(); filmDragged = false;
+        d = { x: e.clientX, sl: f.scrollLeft, lx: e.clientX, lt: performance.now(), v: 0 };
+      });
+      window.addEventListener('pointermove', (e) => {
+        if (!d) return;
+        const dx = e.clientX - d.x;
+        if (!filmDragged && Math.abs(dx) > 5) { filmDragged = true; f.classList.add('dragging'); f.setPointerCapture && f.setPointerCapture(e.pointerId); }
+        if (!filmDragged) return;
+        f.scrollLeft = d.sl - dx;
+        const now = performance.now(), dt = Math.max(1, now - d.lt);
+        d.v = 0.8 * ((d.lx - e.clientX) / dt) + 0.2 * d.v; d.lx = e.clientX; d.lt = now; // 像素 / 毫秒，平滑一下
+      });
+      window.addEventListener('pointerup', () => {
+        if (!d) return;
+        const was = filmDragged; let v = d.v * 16; d = null; f.classList.remove('dragging');
+        if (was) { // 惯性：每帧减速，速度很小时停下
+          const step = () => { f.scrollLeft += v; v *= 0.92; if (Math.abs(v) > 0.4) raf = requestAnimationFrame(step); else raf = 0; };
+          if (Math.abs(v) > 1) raf = requestAnimationFrame(step);
+          setTimeout(() => { filmDragged = false; }, 0); // 拖完松手不算点击
+        }
+      });
+      // 滚轮：上下滚 → 横向移动（触控板本来就能横向滑，不干预）
+      f.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaX) >= Math.abs(e.deltaY) || e.ctrlKey) return;
+        e.preventDefault(); stopGlide(); f.scrollBy({ left: e.deltaY, behavior: 'auto' });
+      }, { passive: false });
+      f.addEventListener('dragstart', (e) => e.preventDefault()); // 不拖出缩略图图片
+    }
 
     document.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => runExport(b.dataset.export)));
   }

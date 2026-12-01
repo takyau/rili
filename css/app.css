@@ -1284,3 +1284,10 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .pages-pick .seg { display: flex; }
 .pages-pick .seg button { flex: 1; white-space: nowrap; }
 .pages-pick .tip { margin: 8px 2px 0; color: var(--sub); line-height: 1.55; }
+
+/* 缩略图条可以按住拖动 */
+@media (hover: hover) { .film { cursor: grab; } .film .thumb { cursor: pointer; } }
+.film.dragging, .film.dragging .thumb { cursor: grabbing; user-select: none; scroll-behavior: auto; }
+.film.dragging { scroll-behavior: auto; }
+.film.dragging .thumb { pointer-events: none; }
+.film { scroll-behavior: auto; } /* 拖动、惯性要即时跟手；翻页时的平滑滚动由脚本指定 */

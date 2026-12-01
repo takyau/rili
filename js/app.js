@@ -772,6 +772,13 @@
     $('rail').querySelectorAll('button').forEach((b) => b.setAttribute('aria-expanded', String(!on && b.dataset.tab === curTab)));
     if (save && !mobileUI()) try { localStorage.setItem(FOLD_KEY, on ? '1' : ''); } catch (e) { /* ignore */ }
   }
+  // 第一次打开设置时（只在电脑上，每个浏览器只一次），收起图标轻轻亮一下，让人知道这里能收
+  const HINT_KEY = 'rili.foldHinted';
+  function foldHintOnce() {
+    if (mobileUI() || document.body.classList.contains('folded')) return;
+    try { if (localStorage.getItem(HINT_KEY)) return; localStorage.setItem(HINT_KEY, '1'); } catch (e) { return; }
+    setTimeout(() => { const b = document.querySelector(`#panel .step[data-tab="${curTab}"] .panel-fold`); if (b) { b.classList.add('hint'); setTimeout(() => b.classList.remove('hint'), 1800); } }, 700);
+  }
   function openTab(tab, fold) {
     curTab = tab;
     document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
@@ -779,6 +786,7 @@
     $('panel').scrollTop = 0;
     try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
     setFold(fold === undefined ? false : fold);
+    if (document.querySelector('#panel .panel-fold')) foldHintOnce();
     // 手机：抽屉升起时把画面滚到顶部，台历留在抽屉上方看得见
     if (mobileUI() && !document.body.classList.contains('folded') && !document.body.classList.contains('boot'))
       requestAnimationFrame(() => window.scrollTo({ top: $('canvas').closest('.stage').getBoundingClientRect().top + window.scrollY, behavior: 'smooth' }));
@@ -807,10 +815,12 @@
   window.addEventListener('resize', () => { const m = mobileUI(); if (m !== wasMobile) { wasMobile = m; setFold(m, false); } });
   // 电脑：每组标题那条金线末端一个淡淡的「‹」，点了收起（再点竖栏当前项也可以）
   document.querySelectorAll('#panel .step > h2').forEach((h) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'panel-fold'; b.title = '收起设置'; b.setAttribute('aria-label', '收起设置');
-    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg>';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'panel-fold'; b.dataset.tip = '收起'; b.setAttribute('aria-label', '收起设置');
+    // 通用的「收起侧栏」图标：方框 + 左边一竖 + 向左的小箭头
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.2"/><path d="M7.5 3.75v12.5"/><path d="M13.25 7.75L11 10l2.25 2.25"/></svg>';
     b.addEventListener('click', () => setFold(true)); h.append(b);
   });
+  foldHintOnce(); // 打开网页时抽屉就开着：也提示一次
   // 手机：按住抽屉顶部（小横条、标题一带）往下拖就收起；拖不到三分之一会弹回去
   {
     const pnl = $('panel'); let dr = null;

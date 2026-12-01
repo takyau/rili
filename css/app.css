@@ -969,3 +969,6 @@ html, body { overflow-x: clip; }
 .lookup-result { margin-top: 12px; padding-top: 12px; border-top: 1px solid rgba(123,26,44,.08); }
 /* 左侧栏内容最小宽度：留出内边距和滚动条，不出现横向滚动（收起动画时内容不被挤压） */
 @media (min-width: 901px) { .panel > * { min-width: 320px; } .panel { overflow-x: hidden; } }
+/* 预览下方的小提示：点日期看详情 */
+.preflight .tip { color: var(--faint); margin: 0; flex-basis: 100%; justify-content: center; }
+.preflight .tip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--gold-2); }

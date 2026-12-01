@@ -287,11 +287,6 @@
     });
     $('film').addEventListener('click', (e) => { const t = e.target.closest('.thumb'); if (t) goPage(+t.dataset.i); });
 
-    // 查日子：自己画的小月历（农历、节气、放假调休一目了然）
-    $('lkPrev').addEventListener('click', () => lkGo(-1));
-    $('lkNext').addEventListener('click', () => lkGo(1));
-    $('lkGrid').addEventListener('click', (e) => { const b = e.target.closest('.lk-day'); if (!b) return; lk.sel = b.dataset.ymd; renderLookup(); });
-    syncers.push(() => { if (lk.year !== state.year) { lk.year = state.year; lk.y = state.year; lk.m = 1; lk.sel = `${state.year}-01-01`; } renderLookup(); });
     document.querySelectorAll('[data-export]').forEach((b) => b.addEventListener('click', () => runExport(b.dataset.export)));
   }
 
@@ -634,6 +629,7 @@
     }
     const arr = C.arrangement(state.year);
     if (arr.status !== 'published') items.push(['', `${state.year} 年放假安排尚未公布，只标注法定节日`]);
+    items.push(['tip', '点日历上任意一天，查看农历和放假安排']);
     $('preflight').innerHTML = items.map(([c, t]) => `<span class="${c}">${t}</span>`).join('');
   }
 
@@ -727,32 +723,6 @@
       ${tags.length ? `<p class="lk-tags">${tags.join('')}</p>` : ''}
       ${pub && info.rest ? `<div class="src">依据 ${arr.doc}</div>` : ''}`;
   }
-  /* ---------- 查日子的小月历 ---------- */
-  const lk = { year: null, y: 2027, m: 1, sel: null };
-  function lkGo(d) {
-    let { y, m } = lk; m += d; if (m < 1) { m = 12; y--; } if (m > 12) { m = 1; y++; }
-    if (y < C.YEAR_MIN || y > C.YEAR_MAX) return;
-    lk.y = y; lk.m = m; renderLookup();
-  }
-  function renderLookup() {
-    const { y, m } = lk; const ws = +state.weekStart === 0 ? 0 : 1;
-    $('lkMonth').textContent = `${y}年${m}月`;
-    $('lkPrev').disabled = y === C.YEAR_MIN && m === 1; $('lkNext').disabled = y === C.YEAR_MAX && m === 12;
-    $('lkWeek').innerHTML = C.weekHeader(ws).map((d) => `<span${d.weekend ? ' class="we"' : ''}>${d.name}</span>`).join('');
-    const pub = C.arrangement(y).status === 'published';
-    const today = (() => { const t = new Date(Date.now() + 8 * 3600e3); return t.toISOString().slice(0, 10); })(); // 北京时间
-    $('lkGrid').innerHTML = C.monthGrid(y, m, ws).flat().map((info) => {
-      if (!info.inMonth) return '<span class="lk-pad"></span>';
-      // 格内小字：两个字以内的节日 / 节气，否则农历
-      const ev = info.events.find((e) => ['legal', 'trad', 'term', 'solstice'].includes(e.type) && (e.short || e.name).length <= 2);
-      const sub = ev ? (ev.short || ev.name) : info.lunarText;
-      const cls = ['lk-day', info.isWeekend && 'we', pub && info.rest === 'off' && 'off', pub && info.rest === 'work' && 'work',
-        ev && (ev.type === 'term' || ev.type === 'solstice' ? 'term' : 'fest'), info.ymd === lk.sel && 'sel', info.ymd === today && 'today'].filter(Boolean).join(' ');
-      return `<button type="button" class="${cls}" data-ymd="${info.ymd}" aria-label="${info.ymd}"><b>${info.d}</b><small>${sub}</small></button>`;
-    }).join('');
-    $('lookupResult').innerHTML = lk.sel ? dayDetailHtml(lk.sel) : '';
-  }
-
   function showPop(ymdStr, x, y) {
     const pop = $('pop'); pop.innerHTML = dayDetailHtml(ymdStr); pop.hidden = false;
     const r = pop.getBoundingClientRect();
@@ -1517,7 +1487,6 @@
     const guestBack = !loggedIn() && !sync.uid && startedHere(); // 没注册、在这台设备上做过：直接回到编辑
     if (loggedIn() || guestBack) document.body.classList.remove('guest');
     if (loggedIn()) renderAll(); else if (!guestBack) showGuest();
-    renderLookup();
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }
     if (recs && recs.length && (loggedIn() || guestBack)) renderAll();

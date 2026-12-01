@@ -1083,9 +1083,9 @@
       if (k) runExport(k);
     }, 380);
   });
-  const GATE = { press: '导出印刷文件', image: '保存图片', home: '打印' };
+  const GATE = { press: '导出印刷文件', image: '导出电子版', home: '打印' };
   function gateDialog(kind) {
-    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>免费注册 <b>UBAI 前线部署账号</b>，就能导出印刷文件、保存图片和打印。</p>`,
+    modal(`注册后就能${GATE[kind] || '导出'}`, `<p>免费注册 <b>UBAI 前线部署账号</b>，就能导出印刷文件、电子版和打印。</p>`,
       [['登录', 'ghost', () => { pendingExport = kind; closeModal(); openAuth('login'); }], ['免费注册', 'primary', () => { pendingExport = kind; closeModal(); openAuth('register'); }]]);
   }
   const SHARE_URL = 'https://theubai.cn/rili/';
@@ -1309,20 +1309,83 @@
   async function runExport(kind) {
     if (busy) return;
     if (!loggedIn()) return gateDialog(kind); // 做、看、截图都不用注册；带走成果（导出）时才注册
-    if (kind === 'image') return saveImage();
+    if (kind === 'image') return digitalDialog();
     if (kind === 'home') return homePrintDialog();
     if (kind === 'press') return pressDialog();
   }
 
-  async function saveImage() {
-    busy = true; toast('正在生成图片…', 0);
+  /* ================= 电子版：公众号、朋友圈、壁纸 =================
+   * 和印刷页同一套版式（所见即所得、字号规则不变），不带出血、裁切线和参考线；RGB，JPG。
+   * 清晰度按长边像素：标准 2560、4K 3840。4K 要照片本身够大，不够就灰掉并说明。 */
+  const DG = [{ v: 2560, name: '标准', note: '长边 2560 像素，公众号、朋友圈都清楚' }, { v: 3840, name: '4K', note: '长边 3840 像素，适合电脑大屏、4K 壁纸' }];
+  function dgGeom(withStrip) {
+    const r0 = L.renderPage(state, pages()[0], { preview: false, trimView: true });
+    const pc = withStrip ? L.stripPiece(state) : null;
+    const tw = r0.size.tw, th = r0.size.th, ph = pc ? pc.h : 0;
+    return { tw, th, ph, board: pc && pc.kind === 'board', longMm: Math.max(tw, th + ph) };
+  }
+  /** 某个清晰度下，哪些页的照片不够清楚（照片像素 / 印在图上的大小） */
+  function dgLowPhotos(longPx, withStrip) {
+    const g = dgGeom(withStrip); const ppi = longPx / (g.longMm / 25.4);
+    return pages().filter((pg) => { if (!resolveImg(pg.key)) return false; const d = L.renderPage(state, pg, { image: resolveImg }).report.imageDpi; return d && d < ppi * 0.85; }).map((pg) => pg.label);
+  }
+  function digitalDialog() {
+    const ps = pages(); const cur = curPage();
+    const o = { size: 2560, scope: ps.length > 1 ? 'all' : 'cur', strip: state.strip.on };
+    const pcName = state.strip.on ? L.stripPiece(state).name.replace('广告位', '') : '';
+    const sizeTip = () => {
+      const low = dgLowPhotos(o.size, o.strip); const d = DG.find((x) => x.v === o.size);
+      const low4k = dgLowPhotos(3840, o.strip);
+      const b4 = $('dgSize').querySelector('[data-v="3840"]'); b4.disabled = low4k.length > 0;
+      b4.title = low4k.length ? '照片不够大，导出 4K 会发虚' : '';
+      if (o.size === 3840 && low4k.length) { o.size = 2560; syncSeg(); return sizeTip(); }
+      let t = d.note;
+      if (low.length) t += `。${low.slice(0, 3).join('、')}${low.length > 3 ? '等页' : ''}的照片偏小，图片会略糊`;
+      if (low4k.length && o.size === 2560) t += `。4K 需要更大的照片（用手机或相机拍的原图，不要用微信聊天里转发的）`;
+      $('dgTip').textContent = t + '。';
+    };
+    const syncSeg = () => { document.querySelectorAll('#dgSize button, #dgScope button').forEach((b) => b.classList.toggle('on', b.dataset.v === String(b.closest('#dgSize') ? o.size : o.scope))); };
+    modal('导出电子版', `<p>用在公众号推文、朋友圈，或者做手机、电脑壁纸。和印刷版同一套版式，不带出血和裁切线。</p>
+      <div class="opt"><span>清晰度</span><div class="seg" id="dgSize">${DG.map((d) => `<button type="button" data-v="${d.v}">${d.name}</button>`).join('')}</div></div>
+      <p class="tip" id="dgTip"></p>
+      ${ps.length > 1 ? `<div class="opt"><span>导出</span><div class="seg" id="dgScope"><button type="button" data-v="all">全部 ${ps.length} 张</button><button type="button" data-v="cur">只要「${cur.label}」</button></div></div>` : ''}
+      ${state.strip.on ? `<label class="switch" style="margin-top:14px"><input type="checkbox" id="dgStrip" checked><i aria-hidden="true"></i>每张带上企业信息（${pcName}）</label>` : ''}
+      <div class="progress" id="dgBar" hidden><i></i></div><p class="hint" id="dgMsg"></p>`,
+      [['取消', 'ghost', () => { if (!busy) closeModal(); }], ['开始导出', 'primary', (e) => { e.target.disabled = true; digitalExport(o); }]]);
+    $('dgSize').onclick = (e) => { const b = e.target.closest('button'); if (!b || b.disabled) return; o.size = +b.dataset.v; syncSeg(); sizeTip(); };
+    if ($('dgScope')) $('dgScope').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; o.scope = b.dataset.v; syncSeg(); };
+    if ($('dgStrip')) $('dgStrip').onchange = (e) => { o.strip = e.target.checked; sizeTip(); };
+    syncSeg(); sizeTip();
+  }
+  async function digitalExport(o) {
+    busy = true;
+    const bar = $('dgBar'), msg = $('dgMsg'); bar.hidden = false;
+    const setP = (f, t) => { bar.firstElementChild.style.width = Math.round(f * 100) + '%'; msg.textContent = t; };
     try {
-      const pg = curPage(); await ensureExportUrls([pg]);
-      const r = L.renderPage(state, pg, exportCtx(pg, { px: 300, trimView: true }));
-      const pxW = Math.round(r.size.tw / 25.4 * 300), pxH = Math.round(r.size.th / 25.4 * 300);
-      X.download(await X.svgToPng(r.svg, pxW, pxH, 300), `${workName()}_${pg.label}.png`);
-      toast('图片已保存');
-    } catch (err) { console.error(err); toast(err.message || '保存失败', 5000); } finally { busy = false; }
+      const all = pages(); const ps = o.scope === 'cur' ? [curPage()] : all;
+      await ensureExportUrls(ps);
+      const g = dgGeom(o.strip); const k = o.size / g.longMm; const dpi = k * 25.4;
+      const pxW = Math.round(g.tw * k), pagePxH = Math.round(g.th * k), piecePxH = Math.round(g.ph * k);
+      const piece = o.strip ? L.renderStripPiece(state, { preview: false, trimView: true, logo: logoRec, qr: qrRec, px: dpi }).svg : null;
+      const files = [];
+      for (let i = 0; i < ps.length; i++) {
+        const pg = ps[i];
+        setP(i / ps.length, `正在生成 ${pg.label}（${i + 1}/${ps.length}）…`);
+        const svg = L.renderPage(state, pg, exportCtx(pg, { px: dpi, trimView: true })).svg;
+        const layers = !piece ? [{ svg, y: 0, h: pagePxH }] : g.board ? [{ svg: piece, y: 0, h: piecePxH }, { svg, y: piecePxH, h: pagePxH }] : [{ svg, y: 0, h: pagePxH }, { svg: piece, y: pagePxH, h: piecePxH }];
+        const blob = await X.composeJpeg(layers, pxW, pagePxH + piecePxH, 0.92);
+        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? '全年' : String(pg.month).padStart(2, '0') + '月';
+        files.push({ name: `${workName()}_${tag}.jpg`, data: blob });
+      }
+      setP(0.98, '正在打包…');
+      if (files.length === 1) X.download(files[0].data, files[0].name);
+      else X.download(await X.makeZip(files), `${workName()}_电子版.zip`);
+      const mb = files.reduce((a, f) => a + f.data.size, 0) / 1048576;
+      setP(1, `完成：${files.length} 张，每张 ${pxW}×${pagePxH + piecePxH} 像素，共 ${mb.toFixed(1)} MB。`);
+      $('modalActions').replaceChildren(Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: closeModal }));
+    } catch (err) {
+      console.error(err); setP(0, '导出失败：' + (err.message || err) + '。可尝试选「标准」清晰度，或用电脑上的 Chrome / Edge。');
+    } finally { busy = false; }
   }
 
   function homePrintDialog() {

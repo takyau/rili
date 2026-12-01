@@ -59,6 +59,25 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
+  /** 电子版：几层 SVG（页面、底座 / 挂板）上下拼成一张 JPG */
+  async function composeJpeg(layers, pxW, pxH, quality = 0.92) {
+    if (pxW * pxH > MAX_AREA || pxW > MAX_SIDE || pxH > MAX_SIDE)
+      throw new Error(`尺寸 ${pxW}×${pxH} 像素超出浏览器画布上限，请选「标准」清晰度`);
+    const cv = document.createElement('canvas'); cv.width = pxW; cv.height = pxH;
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, pxW, pxH);
+    for (const L of layers) {
+      const url = URL.createObjectURL(new Blob([L.svg], { type: 'image/svg+xml;charset=utf-8' }));
+      try {
+        const im = await loadImage(url);
+        if (im.decode) { try { await im.decode(); } catch (e) { /* ignore */ } }
+        g.drawImage(im, 0, L.y, pxW, L.h);
+      } finally { URL.revokeObjectURL(url); }
+    }
+    const blob = await new Promise((res, rej) => cv.toBlob((b) => b ? res(b) : rej(new Error('图片编码失败')), 'image/jpeg', quality));
+    cv.width = cv.height = 0;
+    return blob;
+  }
+
   /* ---------- ZIP（存储模式，UTF-8 文件名） ---------- */
   async function makeZip(files) {
     const enc = new TextEncoder();
@@ -98,5 +117,5 @@
   }
   const blobToDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 
-  root.CalExport = { svgToPng, makeZip, download, blobToDataUrl, setPngDpi, crc32: (b) => finalCrc(crc32(b)), MAX_AREA };
+  root.CalExport = { svgToPng, composeJpeg, makeZip, download, blobToDataUrl, setPngDpi, crc32: (b) => finalCrc(crc32(b)), MAX_AREA };
 })(window);

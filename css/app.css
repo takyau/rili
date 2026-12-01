@@ -929,3 +929,6 @@ html, body { overflow-x: clip; }
 /* 年份 + 做成：放不下时换行，年份不被截断 */
 .pick-row { flex-wrap: wrap; }
 .pick-row select { flex: 1 1 7em; min-width: 7em; }
+.opt > span { flex: none; white-space: nowrap; }
+.opt .seg { min-width: 0; }
+.opt .seg button { padding-inline: 12px; }

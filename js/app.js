@@ -772,13 +772,6 @@
     $('rail').querySelectorAll('button').forEach((b) => { const open = !on && b.dataset.tab === curTab; b.setAttribute('aria-expanded', String(open)); b.title = open ? '收起设置' : ''; });
     if (save && !mobileUI()) try { localStorage.setItem(FOLD_KEY, on ? '1' : ''); } catch (e) { /* ignore */ }
   }
-  // 第一次打开设置时（只在电脑上，每个浏览器只一次），竖栏当前项自己亮出「收起」1.8 秒，让人知道再点一下能收
-  const HINT_KEY = 'rili.foldHinted';
-  function foldHintOnce() {
-    if (mobileUI() || document.body.classList.contains('folded')) return;
-    try { if (localStorage.getItem(HINT_KEY)) return; localStorage.setItem(HINT_KEY, '1'); } catch (e) { return; }
-    setTimeout(() => { const b = $('rail').querySelector('button.on'); if (b && !document.body.classList.contains('folded')) { b.classList.add('peek'); setTimeout(() => b.classList.remove('peek'), 1800); } }, 700);
-  }
   function openTab(tab, fold) {
     curTab = tab;
     document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
@@ -786,7 +779,6 @@
     $('panel').scrollTop = 0;
     try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
     setFold(fold === undefined ? false : fold);
-    if ($('rail').querySelector('.ic')) foldHintOnce();
     // 手机：抽屉升起时把画面滚到顶部，台历留在抽屉上方看得见
     if (mobileUI() && !document.body.classList.contains('folded') && !document.body.classList.contains('boot'))
       requestAnimationFrame(() => window.scrollTo({ top: $('canvas').closest('.stage').getBoundingClientRect().top + window.scrollY, behavior: 'smooth' }));
@@ -813,17 +805,12 @@
   }
   let wasMobile = mobileUI();
   window.addEventListener('resize', () => { const m = mobileUI(); if (m !== wasMobile) { wasMobile = m; setFold(m, false); } });
-  /* 竖栏当前项就是「收起」开关：电脑上鼠标停在当前项，图标变成「收起侧栏」、文字变成「收起」；
-   * 手机上抽屉开着时，当前项直接显示「⌄ 收起」。 */
-  $('rail').querySelectorAll('button[data-tab]').forEach((b) => {
-    const ic = b.querySelector('svg'), lb = b.querySelector('span');
-    ic.classList.add('ic-main'); lb.classList.add('lb-main');
-    const icon = document.createElement('i'); icon.className = 'ic'; b.insertBefore(icon, ic); icon.append(ic);
-    icon.insertAdjacentHTML('beforeend', '<svg class="ic-alt d" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9 4.5v15"/><path d="M16 9.5L13.5 12l2.5 2.5"/></svg><svg class="ic-alt m" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 9.5L12 15l5.5-5.5"/></svg>');
-    const lab = document.createElement('i'); lab.className = 'lb'; b.insertBefore(lab, lb); lab.append(lb);
-    lab.insertAdjacentHTML('beforeend', '<span class="lb-alt">收起</span>');
+  // 电脑：每组标题右端一个简洁的「«」收起按钮（常规做法）；收起后点竖栏任一项展开
+  document.querySelectorAll('#panel .step > h2').forEach((h) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'panel-fold'; b.title = '收起'; b.setAttribute('aria-label', '收起设置');
+    b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10.5 5.5L6 10l4.5 4.5M15 5.5L10.5 10l4.5 4.5"/></svg>';
+    b.addEventListener('click', () => setFold(true)); h.append(b);
   });
-  foldHintOnce(); // 打开网页时抽屉就开着：也提示一次
   // 手机：按住抽屉顶部（小横条、标题一带）往下拖就收起；拖不到三分之一会弹回去
   {
     const pnl = $('panel'); let dr = null;
@@ -849,28 +836,6 @@
     };
     pnl.addEventListener('touchend', end); pnl.addEventListener('touchcancel', end);
   }
-  /* 全屏：预览区右上角一个四角括号按钮。顶栏、竖栏、设置都让开，台历铺满；电脑上同时进入浏览器全屏。
-   * 再点一次或按 Esc 退出，回到原来的样子（设置原来开着就还开着）。 */
-  let focusPrev = null;
-  function setFocus(on) {
-    if (on === document.body.classList.contains('focus')) return;
-    const b = $('fullBtn');
-    if (on) {
-      focusPrev = document.body.classList.contains('folded');
-      document.body.classList.add('focus'); setFold(true, false);
-      const el = document.documentElement;
-      if (!mobileUI() && el.requestFullscreen && !document.fullscreenElement) el.requestFullscreen().catch(() => {});
-    } else {
-      document.body.classList.remove('focus');
-      if (focusPrev === false) setFold(false, false);
-      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
-    }
-    b.title = on ? '退出全屏（Esc）' : '全屏'; b.setAttribute('aria-label', b.title);
-    requestAnimationFrame(fitMain);
-  }
-  $('fullBtn').addEventListener('click', () => setFocus(!document.body.classList.contains('focus')));
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && document.body.classList.contains('focus') && $('v3d').hidden && $('modal').hidden) setFocus(false); });
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && document.body.classList.contains('focus') && !mobileUI()) setFocus(false); });
   /** 文字页里的折叠项：一次只展开一项；收着时右边显示当前状态 */
   document.querySelectorAll('#panel .fold-row').forEach((d) => d.addEventListener('toggle', () => {
     if (d.open) document.querySelectorAll('#panel .fold-row').forEach((o) => { if (o !== d) o.open = false; });

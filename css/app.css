@@ -1262,59 +1262,13 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 
 
 
-/* 竖栏当前项 = 收起开关（取代抽屉标题里的收起图标） */
-.rail button .ic { position: relative; width: 24px; height: 24px; display: block; font-style: normal; }
-.rail button .ic svg { position: absolute; inset: 0; transition: opacity .18s ease, transform .2s ease; }
-.rail button .ic-alt { opacity: 0; transform: translateX(3px); }
-.rail button .ic-alt.m { display: none; }
-.rail button .lb { display: grid; font-style: normal; }
-.rail button .lb > span { grid-area: 1 / 1; text-align: center; transition: opacity .18s ease; }
-.rail button .lb-alt { opacity: 0; }
-@media (hover: hover) and (min-width: 901px) {
-  body:not(.folded) .rail button.on:hover .ic-main, body:not(.folded) .rail button.on:hover .lb-main { opacity: 0; }
-  body:not(.folded) .rail button.on:hover .ic-alt.d, body:not(.folded) .rail button.on:hover .lb-alt { opacity: 1; transform: none; }
-}
-@media (min-width: 901px) {
-  body:not(.folded) .rail button.on.peek .ic-main, body:not(.folded) .rail button.on.peek .lb-main { opacity: 0; }
-  body:not(.folded) .rail button.on.peek .ic-alt.d, body:not(.folded) .rail button.on.peek .lb-alt { opacity: 1; transform: none; }
-}
-@media (max-width: 900px) {
-  .rail button .ic { width: 22px; height: 22px; }
-  .rail button .ic-alt.d { display: none; }
-  .rail button .ic-alt.m { display: block; transform: translateY(-3px); }
-  body:not(.folded) .rail button.on .ic-main, body:not(.folded) .rail button.on .lb-main { opacity: 0; }
-  body:not(.folded) .rail button.on .ic-alt.m, body:not(.folded) .rail button.on .lb-alt { opacity: 1; transform: none; }
+
 }
 
-/* 全屏按钮：标题栏右侧，「立体」左边，样式与它一致 */
-.stage-bar .fullbtn { position: absolute; top: 50%; right: 106px; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 999px; background: rgba(123,26,44,.07); color: var(--wine-1); cursor: pointer; transition: background .15s; }
-.stage-bar .fullbtn:hover { background: rgba(123,26,44,.13); }
-.stage-bar .fullbtn:active { transform: translateY(-50%) scale(.94); }
-.fullbtn svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.fullbtn .back { display: none; }
-body.focus .fullbtn .go { display: none; }
-body.focus .fullbtn .back { display: inline; }
-/* 印前检查让到全屏按钮左边；标题两侧留够位置 */
-.stage-bar .preflight { right: 154px; }
-@media (min-width: 901px) { .stage-bar { padding-inline: 236px; } }
-@media (min-width: 901px) and (max-width: 1100px) {
-  .stage-bar .fullbtn { right: 62px; }
-  .stage-bar .preflight { right: 110px; }
-  .stage-bar { padding-inline: 170px; }
-}
-/* 窄的时候标题只留「6月」 */
-@media (min-width: 901px) and (max-width: 1360px) { body:not(.folded) .stage-bar .title .t-y { display: none; } }
-@media (max-width: 1100px) { .stage-bar .title .t-y { display: none; } }
-@media (max-width: 900px) {
-  .stage-bar { padding-inline: 104px; }
-  .stage-bar .fullbtn { right: 56px; }
-  .stage-bar .preflight { right: auto; left: 10px; }
-}
-/* 全屏时：顶栏、竖栏、设置都让开 */
-body.focus .topbar, body.focus .rail, body.focus .workspace .panel { display: none !important; }
-@media (min-width: 901px) {
-  body.focus .workspace { grid-template-columns: minmax(0, 1fr); height: 100vh; height: 100dvh; }
-}
-@media (max-width: 900px) {
-  body.focus .workspace { padding-bottom: 0; }
-}
+/* 抽屉标题右端的「«」收起：简洁的常规按钮 */
+.workspace .panel .step > h2::after { order: 1; }
+.panel-fold { order: 2; flex: none; width: 34px; height: 34px; margin: -6px -8px -6px 4px; display: grid; place-items: center; border: 0; border-radius: 10px; background: transparent; color: var(--sub); opacity: .7; cursor: pointer; transition: opacity .15s, background .15s, color .15s; }
+.panel-fold svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.panel-fold:hover { opacity: 1; color: var(--wine-1); background: rgba(123,26,44,.06); }
+.panel-fold:focus-visible { outline: 2px solid var(--wine-1); opacity: 1; }
+@media (max-width: 900px) { .panel-fold { display: none; } }

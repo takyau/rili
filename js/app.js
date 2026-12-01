@@ -178,17 +178,35 @@
     syncers.push(() => { $('year').value = state.year; });
 
     segment('mode', 'mode');
-    $('duplex').addEventListener('change', (e) => { const pg = curPage(); state.duplex = e.target.checked; // 切换后停在同一个月
-      const ps = L.pagesFor({ ...state }); const j = ps.findIndex((p) => p.key === pg.key && !p.back); state.page = j >= 0 ? j : 0; onChange('duplex'); });
-    syncers.push(() => {
-      const ok = L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set';
-      $('duplexWrap').hidden = !ok; $('duplex').checked = !!state.duplex;
-      const P = L.PAPERS[state.paper];
-      $('bimonthWrap').hidden = !(P.kind === 'wall' && !P.fu && state.mode === 'set'); $('bimonth').checked = !!state.bimonth;
+    /* 页数：直接写「13 页」，并说清楚封面、封底在哪里（不用 13P 这种行话）
+     *   台历：单面 13 页（封面 + 1～12 月）/ 双面 26 页（13 张纸两面印，最后一张背面是封底）
+     *   挂历：每月一页 13 页 / 两月一页 7 页；福牌挂历固定 12 页（上牌就是封面） */
+    const PAGE_OPTS = {
+      desk: [['single', '单面 · 13 页', '封面 + 1～12 月，每张纸只印一面'], ['duplex', '双面 · 26 页', '13 张纸两面印：封面背面是 1 月记事页，每张背面是下个月的记事页，最后一张背面是封底']],
+      wall: [['single', '每月一页 · 13 页', '封面 + 1～12 月'], ['bimonth', '两月一页 · 7 页', '封面 + 6 页，每页两个月']]
+    };
+    const pageKind = () => { const P = L.PAPERS[state.paper]; return P.fu ? 'fu' : P.kind; };
+    const curOpt = () => (pageKind() === 'desk' ? (state.duplex ? 'duplex' : 'single') : state.bimonth ? 'bimonth' : 'single');
+    $('pagesSeg').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b || b.dataset.v === curOpt()) return;
+      const pg = curPage(); const m = pg && pg.kind === 'month' ? pg.month : 0; // 切换后停在同一个月
+      if (pageKind() === 'desk') state.duplex = b.dataset.v === 'duplex'; else state.bimonth = b.dataset.v === 'bimonth';
+      const ps = L.pagesFor({ ...state });
+      const j = m ? ps.findIndex((p) => p.kind === 'month' && !p.back && (p.months ? p.months.includes(m) : p.month === m)) : 0;
+      state.page = j >= 0 ? j : 0; onChange(pageKind() === 'desk' ? 'duplex' : 'bimonth');
     });
-    // 7P 挂历（一页两个月）：切换后停在同一个月附近
-    $('bimonth').addEventListener('change', (e) => { const pg = curPage(); const m = pg && pg.kind === 'month' ? pg.month : 0; state.bimonth = e.target.checked;
-      const ps = L.pagesFor({ ...state }); const j = m ? ps.findIndex((p) => p.kind === 'month' && (p.months ? p.months.includes(m) : p.month === m)) : 0; state.page = j >= 0 ? j : 0; onChange('bimonth'); }); segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
+    syncers.push(() => {
+      const k = pageKind(), set = state.mode === 'set';
+      $('pagesWrap').hidden = !set;
+      if (!set) return;
+      if (k === 'fu') { $('pagesSeg').hidden = true; $('pagesHint').textContent = '12 页：1～12 月（上牌就是封面）'; return; }
+      const opts = PAGE_OPTS[k], cur = curOpt();
+      $('pagesSeg').hidden = false;
+      if ($('pagesSeg').dataset.k !== k) { $('pagesSeg').dataset.k = k; $('pagesSeg').innerHTML = opts.map(([v, label]) => `<button type="button" data-v="${v}">${label}</button>`).join(''); }
+      $('pagesSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur));
+      $('pagesHint').textContent = opts.find(([v]) => v === cur)[2];
+    });
+    segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -1778,7 +1796,7 @@
         layers.push({ svg, y, h: pagePxH }); y += pagePxH;
         for (const p of below) { layers.push({ svg: p.svg, y, h: p.h }); y += p.h; }
         const blob = await X.composeJpeg(layers, pxW, y, 0.92);
-        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? (pg.back ? '99_全年_背面' : '全年') : (pg.pair ? `${String(pg.month).padStart(2, '0')}-${String(pg.month + 1).padStart(2, '0')}月` : String(pg.month).padStart(2, '0') + '月') + (pg.back ? '_背面' : '');
+        const tag = pg.kind === 'cover' ? '00_封面' : pg.kind === 'year' ? (pg.back ? '99_封底' : '全年') : (pg.pair ? `${String(pg.month).padStart(2, '0')}-${String(pg.month + 1).padStart(2, '0')}月` : String(pg.month).padStart(2, '0') + '月') + (pg.back ? '_背面' : '');
         files.push({ name: `${workName()}_${tag}.jpg`, data: blob });
       }
       setP(0.98, '正在打包…');

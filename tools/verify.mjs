@@ -219,7 +219,7 @@ for (const paper of papers.filter((k) => L.PAPERS[k].kind === 'desk')) for (cons
   const ps = L.pagesFor(s);
   if (ps.length !== 26) dxProblems.push(`${paper} 双面不是 26 页（${ps.length}）`);
   const order = ps.map((p) => p.label).join('|');
-  if (!order.startsWith('封面|1月 背面|1月|2月 背面|2月') || !order.endsWith('12月 背面|12月|全年 背面')) dxProblems.push(`${paper} 页序不对：${order.slice(0, 60)}`);
+  if (!order.startsWith('封面|1月 背面|1月|2月 背面|2月') || !order.endsWith('12月 背面|12月|封底')) dxProblems.push(`${paper} 页序不对：${order.slice(0, 60)}`);
   for (const pg of ps) {
     const r = L.renderPage(s, pg, { image: fakeImg }); dxChecked++;
     if (r.report.violations.length || r.report.tooSmall) dxProblems.push(`${L.PAPERS[paper].name}|${imgPos}|${year}|${pg.label} 越界/过小`);

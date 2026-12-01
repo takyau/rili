@@ -1195,7 +1195,7 @@
         out.push({ kind: 'month', month: m, key: 'm' + m, label: m + '月 背面', back: true, sheet: m });
         out.push({ kind: 'month', month: m, key: 'm' + m, label: m + '月', sheet: m + 1 });
       }
-      out.push({ kind: 'year', key: 'yearBack', label: '全年 背面', back: true, sheet: 13 });
+      out.push({ kind: 'year', key: 'yearBack', label: '封底', back: true, sheet: 13 }); // 最后一张的背面 = 封底（印全年一览）
       return out;
     }
     // 7P 挂历：封面 + 6 张，每张两个月（照片取单数月那张）

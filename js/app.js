@@ -163,7 +163,7 @@
       if (p.kind !== lastKind && !p.hidden) { lastKind = p.kind; const g = document.createElement('p'); g.className = 'size-group'; g.textContent = p.kind === 'desk' ? '台历' : '挂历'; sz.appendChild(g); }
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
       const sc = 30 / Math.max(p.w, p.h);
-      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span class="sz-t"><b>${p.name}${p.tag ? `<em>${p.tag}</em>` : ''}</b><small>${p.card || `${p.w / 10}×${p.h / 10}`} 厘米</small></span>`;
+      b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span class="sz-t"><b>${p.name}${p.tag ? `<em>${p.tag}</em>` : ''}</b><small>内页 ${p.w / 10}×${p.h / 10} 厘米</small></span>`;
       b.title = p.note; sz.appendChild(b);
     }
     sz.addEventListener('click', (e) => {
@@ -832,7 +832,7 @@
 
   function updateInfo() {
     const ps = pages(); const pg = curPage(); const P = L.PAPERS[state.paper];
-    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · ${pg.label}</b><small>${P.name} ${P.w}×${P.h} 毫米</small>`;
+    $('stageTitle').innerHTML = `<b>${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · ${pg.label}</b><small>${P.name} ${state.mode === 'set' && (P.kind === 'desk' || P.fu) ? '内页 ' : ''}${P.w}×${P.h} 毫米</small>`;
     $('prev').disabled = state.page <= 0; $('next').disabled = state.page >= ps.length - 1;
     $('imgControls').style.display = state.imgPos === 'none' ? 'none' : '';
     const rec = resolveImg(pg.key);
@@ -846,7 +846,7 @@
   /** 印前检查：汇总全部页面 */
   function updatePreflight() {
     const items = []; const P = L.PAPERS[state.paper];
-    items.push(['ok', `成品 ${P.w}×${P.h} 毫米，出血 3 毫米`]);
+    items.push(['ok', `${state.mode === 'set' ? sizeShort(P) : `成品 ${P.w}×${P.h} 毫米`}，出血 3 毫米`]);
     items.push(['ok', '文字已避开装订孔与裁切边']);
     const viol = filmReports.some(({ r }) => r.report.violations.length);
     items.push([viol ? 'warn' : 'ok', viol ? '有文字超出版面，请减小照片' : `字号达到「${filmReports[0] ? filmReports[0].r.report.sizes.tier : ''}」印刷标准`]);
@@ -1703,12 +1703,26 @@
   }
   window.addEventListener('afterprint', () => { $('printRoot').innerHTML = ''; });
 
+  /**
+   * 尺寸口径照行业习惯：台历说的尺寸是「内页」，底座另标（同宽，连底座约高 3 厘米）；
+   * 普通挂历标「成品」（内页就是成品）；福牌挂历内页、成品分开标（成品含上牌、下牌）。
+   */
+  function standHeight(P) { // 台历连底座的正面高度：内页后仰 12 度 + 底座正面（有企业信息时 = 广告位高）
+    const lip = state.strip.on ? L.stripPiece(state).h : 20;
+    return Math.round(((P.h + 3) * Math.cos(12 * Math.PI / 180) + lip) / 5) * 5;
+  }
+  function sizeLines(P) {
+    if (P.kind === 'desk') return [['内页尺寸', `${P.w} × ${P.h} 毫米`], ['连底座', `约 ${P.w} × ${standHeight(P)} 毫米（底座与内页同宽，以印厂台架为准）`]];
+    if (P.fu) return [['内页尺寸', `${P.w} × ${P.h} 毫米`], ['成品尺寸', `约 ${P.w} × ${L.FU.top + P.h + L.FU.band} 毫米（上牌 ${L.FU.top} + 内页 ${P.h} + 下牌广告 ${L.FU.band}，以印厂为准）`]];
+    return [['成品尺寸', `${P.w} × ${P.h} 毫米`]];
+  }
+  const sizeShort = (P) => P.kind === 'desk' ? `内页 ${P.w}×${P.h} 毫米（连底座约 ${P.w}×${standHeight(P)}）` : P.fu ? `内页 ${P.w}×${P.h} 毫米（成品约 ${P.w}×${L.FU.top + P.h + L.FU.band}）` : `成品 ${P.w}×${P.h} 毫米`;
   function pressSpec() {
     const P = L.PAPERS[state.paper]; const ps = pages();
     const top = Math.max(state.margin, P.bindSafe);
     return [
       ['作品', `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}（${P.name}）`],
-      ['成品尺寸', `${P.w} × ${P.h} 毫米`],
+      ...(state.mode === 'set' ? sizeLines(P) : [['成品尺寸', `${P.w} × ${P.h} 毫米`]]),
       ['文件尺寸', `${P.w + 6} × ${P.h + 6} 毫米（四边各含 3 毫米出血），页面外侧带裁切线`],
       ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : ps.some((p) => p.pair) ? '7 页（7P）：封面 + 6 张，每张两个月（1–2 月 … 11–12 月），单面印刷' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
       ['色彩', 'CMYK；黑色、灰色文字为单色黑（K），总墨量不超过 200%'],

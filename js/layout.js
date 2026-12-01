@@ -336,9 +336,10 @@
      *   放不下时才省略：先省略宣传语，再省略地址 */
     const planFor = (avail) => {
       const plans = [];
-      const fitNs = (maxH, maxW) => name ? Math.min(maxH / 0.88, maxW / Math.max(1, emWidth(name, LS))) : 0;
+      // 名称字身高约 1 个字号；最大不超过信息条内高的 70%，免得只填名称时大得出格
+      const fitNs = (maxH, maxW) => name ? Math.min(maxH / 0.88, maxW / Math.max(1, emWidth(name, LS)), box.h * 0.7) : 0;
       // 名称下面跟 n 行小字时，名称字号最大可以是多少（名称字身 ns × 1.0，行距 1.5）
-      const nsUnder = (n) => n ? (box.h - (cs * 0.5 + cs + (n - 1) * cs * 1.5)) * 0.88 : box.h;
+      const nsUnder = (n) => (n ? box.h - (cs * 0.5 + cs + (n - 1) * cs * 1.5) : box.h) * 0.88;
       const okNs = (ns) => !name || ns >= nsMin - 1e-6;
       for (const [slogan, addr, dropped] of [[slogan0, addr0, 0], ['', addr0, 1], ['', '', 2]]) {
         if (dropped && !(dropped === 1 ? slogan0 : addr0)) continue;

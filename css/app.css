@@ -1094,3 +1094,14 @@ html, body { overflow-x: clip; }
 .v3-pg.stackp .v3-f { background: #fbfaf7; box-shadow: 0 0 0 .5px rgba(80,60,40,.18); }
 .v3-coil { height: 0; background: none; border-radius: 0; transform-style: preserve-3d; }
 .v3-coil i { position: absolute; left: 0; right: 0; backface-visibility: visible; }
+
+/* 立体预览里的品牌露出：左下角一行小标志，克制、不抢画面 */
+.v3d-mark { position: absolute; left: 24px; bottom: 26px; margin: 0; opacity: .7; transition: opacity .2s; }
+.v3d-mark:hover { opacity: .9; }
+@media (max-width: 900px) {
+  .v3d-mark { position: static; display: flex; justify-content: center; padding: 0 0 14px; }
+  .v3d-mark .cobrand { --h: 15px !important; }
+  .v3d-bar { padding-bottom: 10px; }
+}
+.v3d-mark .cobrand .lg-f img { filter: brightness(0) opacity(.85); }
+.v3d-mark .cobrand i { color: var(--faint); }

@@ -661,21 +661,15 @@
     const [y, m, d] = ymdStr.split('-').map(Number);
     if (y < C.YEAR_MIN || y > C.YEAR_MAX) return '<p class="hint">支持 2027–2032 年。</p>';
     const info = C.dayInfo(y, m, d); const l = info.lunar;
-    const fest = info.events.filter((e) => e.type !== 'term' && e.type !== 'solstice');
-    const tags = fest.map((e) => `<span class="tag${e.type === 'memorial' || e.type === 'tradMinor' ? ' minor' : ''}">${e.name}</span>`).join('');
-    const arr = C.arrangement(y);
-    let restTxt;
-    if (arr.status !== 'published') restTxt = '本年度放假安排尚未公布';
-    else if (info.rest === 'off') restTxt = `<b style="color:var(--accent)">放假</b>（${info.restName}）`;
-    else if (info.rest === 'work') restTxt = `<b>调休上班</b>（${info.restName}）`;
-    else restTxt = info.isWeekend ? '休息日' : '工作日';
-    return `<h3>${y}年${m}月${d}日　${info.weekdayName}</h3><dl>
-      <dt>农历</dt><dd>${l.ganzhi}年（${l.zodiac}）${l.monthName}${l.dayName}</dd>
-      ${tags ? `<dt>节日</dt><dd>${tags}</dd>` : ''}
-      ${info.term ? `<dt>节气</dt><dd><span class="tag term">${info.term}</span></dd>` : ''}
-      ${info.legal ? `<dt>法定节日</dt><dd>${info.legal}</dd>` : ''}
-      <dt>放假安排</dt><dd>${restTxt}</dd></dl>
-      <div class="src">${arr.status === 'published' && info.rest ? `依据 ${arr.doc}` : '北京时间'}</div>`;
+    // 精简：节日、节气、放假 / 调休都做成小标签放一行，不重复写同一个节日
+    const tags = info.events.map((e) => `<span class="tag${e.type === 'term' || e.type === 'solstice' ? ' term' : e.type === 'memorial' || e.type === 'tradMinor' ? ' minor' : ''}">${e.name}</span>`);
+    const arr = C.arrangement(y); const pub = arr.status === 'published';
+    if (pub && info.rest === 'off') tags.push('<span class="tag rest">放假</span>');
+    if (pub && info.rest === 'work') tags.push('<span class="tag work">调休上班</span>');
+    return `<h3>${y}年${m}月${d}日　${info.weekdayName}</h3>
+      <p class="lk">农历 ${l.ganzhi}年${l.monthName}${l.dayName}</p>
+      ${tags.length ? `<p class="lk-tags">${tags.join('')}</p>` : ''}
+      ${pub && info.rest ? `<div class="src">依据 ${arr.doc}</div>` : ''}`;
   }
   function showPop(ymdStr, x, y) {
     const pop = $('pop'); pop.innerHTML = dayDetailHtml(ymdStr); pop.hidden = false;

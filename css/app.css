@@ -896,3 +896,13 @@ body.folded .fold:hover { background: rgba(123,26,44,.06); }
 .piece.base::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: linear-gradient(rgba(40,20,10,.22), rgba(40,20,10,0)); pointer-events: none; } /* 内页压在底座上方的阴影 */
 .piece.board { box-shadow: 0 4px 16px rgba(60,40,20,.2); border-radius: 3px 3px 0 0; }
 .strip-row { justify-content: flex-end; }
+
+/* 查日子：精简成两三行 */
+.popover .lk, .lookup-result .lk { margin: 4px 0 0; color: var(--sub); }
+.popover .lk-tags, .lookup-result .lk-tags { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.popover .lk-tags .tag, .lookup-result .lk-tags .tag { margin: 0; }
+.popover .tag.rest, .lookup-result .tag.rest { background: var(--wine-1); color: #fff; }
+.popover .tag.work, .lookup-result .tag.work { background: transparent; color: var(--sub); box-shadow: inset 0 0 0 1px var(--line); }
+.credits { margin-top: 20px; }
+/* 桌面浏览器有滚动条时，100vw 会比可见宽度多出滚动条的宽度：整页不允许横向滚动（clip 不影响吸顶） */
+html, body { overflow-x: clip; }

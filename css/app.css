@@ -1251,3 +1251,5 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .sizes .size small { display: inline; white-space: nowrap; color: var(--sub); font-variant-numeric: tabular-nums; }
 .sizes .size:hover { border-color: rgba(123,26,44,.18); }
 .sizes .size.on { border-color: var(--wine-1); box-shadow: 0 0 0 1px var(--wine-1) inset; background: #fff; }
+.size-group { display: flex; justify-content: space-between; padding-right: 16px; }
+.size-group span + span { letter-spacing: .04em; }

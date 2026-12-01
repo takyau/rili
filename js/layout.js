@@ -18,8 +18,8 @@
    */
   const PAPERS = {
     // 排序按市场常见程度（印厂产品、电商与印刷厂资料里出现的频率）：小台历在前，大挂历在后
-    deskL: { name: '横版台历', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历（8 寸横版）' },
-    deskP: { name: '竖版台历', w: 145, h: 205, kind: 'desk', bindSafe: 13, note: '竖版桌面台历（8 寸竖版，印厂常用 145×205）' },
+    deskL: { name: '横版台历', tag: '8 寸', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历（8 寸横版）' },
+    deskP: { name: '竖版台历', tag: '8 寸', w: 145, h: 205, kind: 'desk', bindSafe: 13, note: '竖版桌面台历（8 寸竖版，印厂常用 145×205）' },
     deskSq: { name: '方形台历', w: 145, h: 150, kind: 'desk', bindSafe: 13, note: '小巧的方形台历，照片台历、礼赠常用' },
     deskB: { name: '银行款台历', w: 240, h: 135, kind: 'desk', bindSafe: 13, note: '银行、企业常用：内页 24×13.5 厘米，连底座成品 24×17.5 厘米' },
     desk10: { name: '10 寸台历', w: 254, h: 190, kind: 'desk', bindSafe: 14, note: '大号横版台历（10 寸，254×190）' },

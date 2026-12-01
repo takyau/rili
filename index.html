@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=40">
+<link rel="stylesheet" href="css/app.css?v=41">
 </head>
 <body>
 <header class="topbar">
@@ -224,6 +224,7 @@
       <button class="nav" id="prev" aria-label="上一页">‹</button>
       <div class="title" id="stageTitle"></div>
       <button class="nav" id="next" aria-label="下一页">›</button>
+      <button class="open3d" type="button" id="open3d" title="立体预览：翻一翻、转一转"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l6.5 3.6v7.8L10 17.5l-6.5-3.6V6.1z"/><path d="M3.5 6.1L10 9.7l6.5-3.6M10 9.7v7.8"/></svg><span>立体</span></button>
     </div>
     <div class="canvas-wrap">
       <div class="canvas" id="canvas"></div>
@@ -251,6 +252,20 @@
 </div>
 <div class="popover" id="pop" hidden></div>
 <div class="toast" id="toast" hidden></div>
+<!-- 立体预览：模拟实物翻页、360 度旋转（只是预览，不影响导出） -->
+<div class="v3d" id="v3d" hidden role="dialog" aria-modal="true" aria-label="立体预览">
+  <div class="v3d-top"><b>立体预览</b><span class="v3d-hint" id="v3dHint">拖动旋转 · 点页面翻到下一页</span><button type="button" class="v3d-x" id="v3dClose" aria-label="关闭"></button></div>
+  <div class="v3d-stage" id="v3dStage"><div class="v3d-floor" id="v3dFloor"></div><div class="v3d-obj" id="v3dObj"></div></div>
+  <div class="v3d-bar">
+    <button type="button" class="chip" id="v3dPrev">上一页</button>
+    <span class="v3d-label" id="v3dLabel"></span>
+    <button type="button" class="chip" id="v3dNext">下一页</button>
+    <span class="v3d-sep"></span>
+    <button type="button" class="chip" id="v3dSpin">自动旋转</button>
+    <button type="button" class="chip" id="v3dReset">摆正</button>
+  </div>
+</div>
+
 <div class="modal" id="modal" hidden>
   <div class="modal-card">
     <h3 id="modalTitle"></h3>
@@ -261,17 +276,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=40"></script>
-<script src="js/data/holidays.js?v=40"></script>
-<script src="js/calendar-core.js?v=40"></script>
-<script src="js/layout.js?v=40"></script>
-<script src="js/export.js?v=40"></script>
-<script src="js/print.js?v=40"></script>
-<script src="js/art.js?v=40"></script>
-<script src="js/templates.js?v=40"></script>
+<script src="js/data/lunar-data.js?v=41"></script>
+<script src="js/data/holidays.js?v=41"></script>
+<script src="js/calendar-core.js?v=41"></script>
+<script src="js/layout.js?v=41"></script>
+<script src="js/export.js?v=41"></script>
+<script src="js/print.js?v=41"></script>
+<script src="js/art.js?v=41"></script>
+<script src="js/templates.js?v=41"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=40"></script>
-<script src="js/wechat-share.js?v=40"></script>
+<script src="js/app.js?v=41"></script>
+<script src="js/wechat-share.js?v=41"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

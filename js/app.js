@@ -275,7 +275,7 @@
     $('prev').addEventListener('click', () => goPage(state.page - 1));
     $('next').addEventListener('click', () => goPage(state.page + 1));
     document.addEventListener('keydown', (e) => {
-      if (e.target.closest('input, select, textarea') || !$('modal').hidden) return;
+      if (e.target.closest('input, select, textarea') || !$('modal').hidden || !$('v3d').hidden) return;
       if (e.key === 'ArrowLeft') goPage(state.page - 1);
       if (e.key === 'ArrowRight') goPage(state.page + 1);
       if (e.key === 'Escape') hidePop();
@@ -334,6 +334,110 @@
     const side = state.imgPos === 'top' || state.imgPos === 'bottom';
     showRatioTip(`已到上限 ${Math.round(ratioMax() * 100)}%：再大，日期会小于印刷可读的字号。${side ? '想要更大的照片，可以放到左边或右边试试。' : ''}`);
   }
+
+  /* ================= 立体预览：模拟实物翻页、360 度旋转 =================
+   * 照实物搭：台历是三角支架（前后两面各后仰 TILT 度，顶部线圈装订），内页挂在前面，翻过顶部落到支架背面；
+   * 挂历是平挂，顶部挂板 + 线圈，内页往上翻过顶部挂到后面。底座 / 挂板不随翻页。只是预览，不影响导出。 */
+  const TILT = 18;
+  const V3 = { ry: -26, rx: -12, c: 0, busy: false, spin: 0, desk: true };
+  const v3px = (mm) => (mm * V3.k).toFixed(2) + 'px';
+  function v3Sheet(cls, pg, ang, z) {
+    const P = L.PAPERS[state.paper];
+    const svg = pg ? L.renderPage({ ...state, guides: false }, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'v3' + cls + pg.key }).svg : '';
+    return `<div class="v3-pg ${cls}" data-ang="${ang}" data-z="${z}" style="width:${v3px(P.w)};height:${v3px(P.h)};left:${v3px(-P.w / 2)};transform:rotateX(${ang}deg) translateZ(${z}px)"><div class="v3-f">${svg}</div><div class="v3-b"></div></div>`;
+  }
+  function build3d() {
+    const P = L.PAPERS[state.paper]; const desk = P.kind === 'desk'; V3.desk = desk;
+    const ps = pages(); const i = Math.min(state.page, ps.length - 1);
+    const pr = state.strip.on ? L.renderStripPiece(state, { preview: false, trimView: true, logo: logoRec, qr: qrRec }) : null;
+    const W = P.w, Hp = P.h, Hs = pr ? pr.piece.h : 0, t = TILT * Math.PI / 180;
+    const st = $('v3dStage'); const sw = st.clientWidth, sh = st.clientHeight;
+    let html = '';
+    if (desk) {
+      const Hf = Hp + (pr ? Hs : 12); const vis = Hf * Math.cos(t), depth = 2 * Hf * Math.sin(t);
+      V3.k = Math.min(sw * (sw < 600 ? 0.84 : 0.66) / W, sh * 0.6 / vis); V3.c = vis * V3.k / 2;
+      const panel = (cls, tr, inner) => `<div class="v3-panel ${cls}" style="width:${v3px(W)};height:${v3px(Hf)};left:${v3px(-W / 2)};transform:${tr}"><div class="v3-f">${inner}</div><div class="v3-b"></div></div>`;
+      const front = `<div class="v3-board-fill"></div>${pr ? `<div class="v3-strip" style="height:${v3px(Hs)}">${pr.svg}</div>` : ''}`;
+      html += panel('front', `rotateX(${TILT}deg)`, front);
+      html += panel('back', `rotateX(${-TILT}deg) rotateY(180deg)`, '<div class="v3-board-fill"></div>');
+      html += `<div class="v3-floor" style="width:${v3px(W * 1.25)};height:${v3px(depth * 1.9)};left:${v3px(-W * 0.625)};top:${(vis * V3.k - depth * 1.9 * V3.k / 2).toFixed(1)}px"></div>`;
+      if (i + 1 < ps.length) html += v3Sheet('next', ps[i + 1], TILT, 1);
+      html += v3Sheet('cur', ps[i], TILT, 2);
+      if (i > 0) html += v3Sheet('prev', ps[i - 1], 360 - TILT, -1.5);
+    } else {
+      V3.k = Math.min(sw * (sw < 600 ? 0.8 : 0.62) / W, sh * 0.74 / (Hp + Hs + 10)); V3.c = (Hp - Hs) * V3.k / 2;
+      if (pr) html += `<div class="v3-panel board" style="width:${v3px(W)};height:${v3px(Hs)};left:${v3px(-W / 2)};top:${v3px(-Hs)}"><div class="v3-f">${pr.svg}</div><div class="v3-b"></div></div>`;
+      else html += `<div class="v3-hook" style="top:-26px"></div>`;
+      if (i + 1 < ps.length) html += v3Sheet('next', ps[i + 1], 0, -1);
+      html += v3Sheet('cur', ps[i], 0, 0);
+      if (i > 0) html += v3Sheet('prev', ps[i - 1], 358, -2.5);
+    }
+    // 顶部双线圈（前后各一条，转到背面也看得到）
+    const coil = (ry) => `<div class="v3-coil" style="width:${v3px(W * 0.94)};left:${v3px(-W * 0.47)};transform:rotateX(${desk ? 0 : 0}deg) rotateY(${ry}deg) translateZ(3px)"></div>`;
+    html += coil(0) + coil(180);
+    $('v3dObj').innerHTML = html;
+    $('v3dObj').classList.toggle('wall', !desk);
+    v3Apply();
+    $('v3dLabel').textContent = `${ps[i].label}　${i + 1} / ${ps.length}`;
+    $('v3dPrev').disabled = i === 0; $('v3dNext').disabled = i >= ps.length - 1;
+    $('v3dHint').textContent = desk ? '拖动旋转 · 点页面，翻到支架背面' : '拖动旋转 · 点页面，往上翻过顶部';
+  }
+  function v3Apply() { $('v3dObj').style.transform = `rotateX(${V3.rx}deg) rotateY(${V3.ry}deg) translateY(${-V3.c}px)`; }
+  function flip3d(dir) {
+    if (V3.busy) return;
+    const ps = pages(); const i = state.page; const j = i + dir;
+    if (j < 0 || j >= ps.length) return;
+    const el = $('v3dObj').querySelector(dir > 0 ? '.v3-pg.cur' : '.v3-pg.prev'); if (!el) return;
+    V3.busy = true;
+    const front = V3.desk ? TILT : 0, back = V3.desk ? 360 - TILT : 358;
+    const [a0, a1] = dir > 0 ? [front, back] : [back, front];
+    const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const an = el.animate([{ transform: `rotateX(${a0}deg) translateZ(3px)` }, { transform: `rotateX(${a1}deg) translateZ(3px)` }],
+      { duration: reduce ? 1 : 950, easing: 'cubic-bezier(.4,.05,.2,1)', fill: 'forwards' });
+    an.onfinish = () => { goPage(j); build3d(); V3.busy = false; };
+  }
+  function v3Spin(on) {
+    if (on === undefined) on = !V3.spin;
+    if (V3.spin) cancelAnimationFrame(V3.spin);
+    V3.spin = 0; $('v3dSpin').textContent = on ? '停止旋转' : '自动旋转';
+    if (!on) return;
+    const step = () => { V3.ry += 0.4; v3Apply(); V3.spin = requestAnimationFrame(step); };
+    V3.spin = requestAnimationFrame(step);
+  }
+  function open3d() {
+    $('v3d').hidden = false; document.documentElement.classList.add('d-lock');
+    V3.ry = -26; V3.rx = -12; requestAnimationFrame(build3d);
+  }
+  function close3d() { v3Spin(false); $('v3d').hidden = true; document.documentElement.classList.remove('d-lock'); }
+  (() => {
+    $('open3d').addEventListener('click', open3d);
+    $('v3dClose').addEventListener('click', close3d);
+    $('v3dPrev').addEventListener('click', () => flip3d(-1));
+    $('v3dNext').addEventListener('click', () => flip3d(1));
+    $('v3dSpin').addEventListener('click', () => v3Spin());
+    $('v3dReset').addEventListener('click', () => {
+      v3Spin(false); const o = $('v3dObj'); o.classList.add('ease'); V3.ry = -26; V3.rx = -12; v3Apply();
+      setTimeout(() => o.classList.remove('ease'), 650);
+    });
+    // 拖动旋转；没拖动就是点击：点当前页翻到下一页
+    const stg = $('v3dStage'); let d = null;
+    stg.addEventListener('pointerdown', (e) => { d = { x: e.clientX, y: e.clientY, ry: V3.ry, rx: V3.rx, moved: false, target: e.target }; stg.setPointerCapture(e.pointerId); v3Spin(false); });
+    stg.addEventListener('pointermove', (e) => {
+      if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      if (Math.abs(dx) + Math.abs(dy) > 5) d.moved = true;
+      if (!d.moved) return;
+      V3.ry = d.ry + dx * 0.45; V3.rx = Math.max(-45, Math.min(30, d.rx - dy * 0.3)); v3Apply();
+    });
+    stg.addEventListener('pointerup', () => { if (d && !d.moved && d.target.closest && d.target.closest('.v3-pg.cur')) flip3d(1); d = null; });
+    stg.addEventListener('pointercancel', () => { d = null; });
+    document.addEventListener('keydown', (e) => {
+      if ($('v3d').hidden) return;
+      if (e.key === 'Escape') close3d();
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') flip3d(1);
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') flip3d(-1);
+    });
+    window.addEventListener('resize', () => { if (!$('v3d').hidden) build3d(); });
+  })();
 
   /* ================= 一次填好 12 个月：可整段粘贴，自动识别 ================= */
   const CN_NUM = { 一: 1, 二: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9, 十: 10, 十一: 11, 十二: 12 };

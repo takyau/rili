@@ -1014,3 +1014,52 @@ html, body { overflow-x: clip; }
     center / calc(100% - 28px) 100% no-repeat; }
 .stack.has-board .piece.board { box-shadow: 0 3px 10px rgba(40,20,10,.25), inset 0 -2px 0 rgba(0,0,0,.08); border-radius: 3px; }
 .stack.has-board .piece-note { margin-bottom: 4px; }
+
+/* ================= 立体预览 ================= */
+.stage-bar .open3d { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 10px; border: 0; border-radius: 999px; background: rgba(123,26,44,.07); color: var(--wine-1); font: inherit; font-size: 17px; cursor: pointer; transition: background .15s, transform .12s; }
+.stage-bar .open3d:hover { background: rgba(123,26,44,.13); }
+.stage-bar .open3d:active { transform: translateY(-50%) scale(.95); }
+.open3d svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+@media (max-width: 1100px) and (min-width: 901px) { .open3d span { display: none; } .stage-bar .open3d { padding: 0 10px; } }
+
+.v3d { position: fixed; inset: 0; z-index: 90; display: flex; flex-direction: column; background: radial-gradient(ellipse 80% 70% at 50% 45%, #fbf8f2 0%, #efe8dc 70%, #e6ddcd 100%); animation: pfIn .25s ease; }
+.v3d-top { display: flex; align-items: center; gap: 16px; padding: 14px 20px; }
+.v3d-top b { font-family: var(--serif); font-size: 21px; letter-spacing: .2em; color: var(--wine-1); font-weight: 600; }
+.v3d-hint { color: var(--faint); font-size: 17px; flex: 1; }
+.v3d-x { width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(123,26,44,.08); cursor: pointer; position: relative; flex: none; }
+.v3d-x::before, .v3d-x::after { content: ""; position: absolute; left: 50%; top: 50%; width: 18px; height: 2px; border-radius: 2px; background: var(--wine-1); transform: translate(-50%, -50%) rotate(45deg); }
+.v3d-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.v3d-x:hover { background: rgba(123,26,44,.14); }
+.v3d-stage { flex: 1; min-height: 0; position: relative; perspective: 1700px; perspective-origin: 50% 40%; overflow: hidden; touch-action: none; cursor: grab; user-select: none; }
+.v3d-stage:active { cursor: grabbing; }
+.v3d-obj { position: absolute; left: 50%; top: 50%; width: 0; height: 0; transform-style: preserve-3d; }
+.v3d-obj.ease { transition: transform .6s cubic-bezier(.3,.8,.3,1); }
+.v3-pg, .v3-panel, .v3-coil, .v3-floor, .v3-hook { position: absolute; top: 0; transform-origin: 50% 0; transform-style: preserve-3d; }
+.v3-f, .v3-b { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.v3-b { transform: rotateY(180deg); }
+.v3-pg .v3-f { background: #fff; box-shadow: 0 1px 2px rgba(40,20,10,.15); }
+.v3-pg .v3-f svg, .v3-strip svg, .v3-panel.board .v3-f svg { display: block; width: 100%; height: 100%; }
+.v3-pg .v3-b { background: linear-gradient(180deg, #f3eee5, #e9e2d6); box-shadow: inset 0 0 0 1px rgba(60,40,20,.06); }
+.v3-pg.cur { cursor: pointer; }
+/* 支架：灰板纸裱面 */
+.v3-panel .v3-f, .v3-panel .v3-b { background: linear-gradient(180deg, #ddd3c4, #cfc3b1); }
+.v3-board-fill { position: absolute; inset: 0; }
+.v3-strip { position: absolute; left: 0; right: 0; bottom: 0; }
+.v3-panel.board .v3-f { box-shadow: 0 2px 6px rgba(40,20,10,.2); }
+.v3-floor { transform: rotateX(90deg); transform-origin: 50% 50%; background: radial-gradient(closest-side, rgba(60,35,20,.32), rgba(60,35,20,0)); pointer-events: none; }
+.v3d-obj.wall .v3-floor { display: none; }
+/* 顶部双线圈 */
+.v3-coil { top: -6px; height: 12px; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 5px, #9b968d 5px 7px, transparent 7px 9px, #9b968d 9px 11px, transparent 11px 17px); border-radius: 6px; }
+.v3-hook { left: -10px; width: 20px; height: 26px; border: 2.5px solid #9b968d; border-bottom: 0; border-radius: 10px 10px 0 0; }
+.v3d-bar { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; padding: 12px 16px 20px; }
+.v3d-label { font-family: var(--serif); font-size: 18px; color: var(--ink); min-width: 7em; text-align: center; font-variant-numeric: tabular-nums; }
+.v3d-sep { width: 1px; height: 22px; background: rgba(123,26,44,.15); margin: 0 4px; }
+.v3d-bar .chip:disabled { opacity: .35; }
+@media (max-width: 900px) {
+  .stage-bar .open3d { right: 10px; padding: 0 10px; }
+  .stage-bar .open3d span { display: none; }
+  .v3d-top { padding: 10px 14px; gap: 10px; flex-wrap: wrap; }
+  .v3d-hint { flex-basis: 100%; order: 3; }
+  .v3d-sep { display: none; }
+}
+.v3d-x { margin-left: auto; }

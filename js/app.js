@@ -14,7 +14,7 @@
     year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
-    titlePos: 'top', footL: '', footR: '',
+    titlePos: 'top', footL: '', footR: '', credit: { mode: 'ubai', text: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,
     dpi: 300
@@ -70,6 +70,7 @@
     s.duplex = !!s.duplex; s.bimonth = !!s.bimonth;
     s.titlePos = s.titlePos === 'left' ? 'left' : 'top';
     s.footL = cleanText(s.footL, 30); s.footR = cleanText(s.footR, 20);
+    { const c = s.credit && typeof s.credit === 'object' ? s.credit : {}; s.credit = { mode: ['ubai', 'none', 'own'].includes(c.mode) ? c.mode : 'ubai', text: cleanText(c.text, 20) }; }
     for (const k of ['imgFull', 'showLunar', 'showFestivals', 'showTerms', 'showRest', 'restTint', 'guides']) s[k] = !!s[k];
     const clean = {}; for (const k in DEFAULTS) clean[k] = s[k];
     return clean;
@@ -207,6 +208,23 @@
       syncers.push(() => { if (document.activeElement !== $(id)) $(id).value = state[id]; });
     });
     syncers.push(() => { $('footField').hidden = state.mode !== 'set'; });
+    // 封面署名：免费用户点「不印 / 换成我的」弹出会员说明，不改设置
+    $('creditMode').addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.v !== 'ubai' && !isPro()) return proDialog();
+      state.credit = { ...state.credit, mode: b.dataset.v }; onChange('credit');
+      if (b.dataset.v === 'own') setTimeout(() => $('creditText').focus(), 50);
+    });
+    $('creditText').addEventListener('input', (e) => { state.credit = { ...state.credit, text: cleanText(e.target.value, 20) }; onChange('credit'); });
+    syncers.push(() => {
+      const pro = isPro(), mode = pro ? state.credit.mode : 'ubai';
+      $('creditMode').querySelectorAll('button').forEach((b) => { b.classList.toggle('on', b.dataset.v === mode); b.classList.toggle('locked', !pro && b.dataset.v !== 'ubai'); });
+      $('creditText').hidden = mode !== 'own';
+      if (document.activeElement !== $('creditText')) $('creditText').value = state.credit.text;
+      $('creditTag').textContent = pro ? `会员 · 至 ${PLAN.until}` : '会员功能';
+      $('creditTag').classList.toggle('on', pro);
+      $('creditHint').textContent = mode === 'none' ? '封面和年历上不印署名' : mode === 'own' ? '印在封面右下角，和原来的署名同样大小' : '封面右下角一行小字：日历工房 · UBAI 构建部 × UBAI 飞脚制作部';
+    });
     $('headerText').addEventListener('input', (e) => { state.headerText = e.target.value.replace(/[\r\n]/g, '').slice(0, 30); onChange('headerText'); });
     syncers.push(() => { if (document.activeElement !== $('headerText')) $('headerText').value = state.headerText; });
     // 每月文字：翻到哪个月就写哪个月
@@ -365,7 +383,7 @@
   const v3px = (mm) => (mm * V3.k).toFixed(2) + 'px';
   function v3Sheet(cls, pg, ang, z, backPg) {
     const P = L.PAPERS[state.paper];
-    const svgOf = (p, tag) => p ? L.renderPage({ ...state, guides: false }, p, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'v3' + cls + tag + p.key }).svg : '';
+    const svgOf = (p, tag) => p ? L.renderPage({ ...state, guides: false }, p, { preview: true, trimView: true, image: resolveImg, logo: logoRec, uid: 'v3' + cls + tag + p.key, ...creditCtx() }).svg : '';
     // 双面台历：纸背印着背面（大格子记事 / 全年一览），翻到支架背面时看得到；单面就是纸背
     return `<div class="v3-pg ${cls}" data-ang="${ang}" data-z="${z}" style="width:${v3px(P.w)};height:${v3px(P.h)};left:${v3px(-P.w / 2)};transform:rotateX(${ang}deg) translateZ(${z}px)"><div class="v3-f">${svgOf(pg, 'f')}</div><div class="v3-b${backPg ? ' printed' : ''}">${backPg ? `<div class="v3-flipY">${svgOf(backPg, 'b')}</div>` : ''}</div></div>`;
   }
@@ -626,7 +644,7 @@
   function renderMain() {
     hidePop();
     const pg = curPage();
-    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main' });
+    const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main', ...creditCtx() });
     mainReport = r;
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
     // 不随翻页的部件（台历底座、挂板、福牌挂历的上牌和下牌）：画在页面上方 / 下方，像实物一样分开
@@ -757,7 +775,7 @@
     const st = { ...state, guides: false };
     const frag = document.createDocumentFragment(); filmReports.length = 0;
     ps.forEach((pg, i) => {
-      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'f' + i });
+      const r = L.renderPage(st, pg, { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'f' + i, ...creditCtx() });
       filmReports.push({ pg, r });
       const b = document.createElement('button'); b.type = 'button'; b.className = 'thumb' + (i === state.page ? ' on' : ''); b.dataset.i = i;
       const h = 50, w = Math.round(h * r.size.tw / r.size.th);
@@ -815,6 +833,7 @@
     if (filmReports.some(({ r }) => r.report.headerDropped)) items.push(['warn', '这个尺寸放不下页眉文字，已省略；可换大一点的尺寸或缩短文字']);
     if (state.duplex && L.PAPERS[state.paper].kind === 'desk' && state.mode === 'set') items.push(['ok', '双面台历：13 张 26 页，正面照片月历，背面大格子记事月历，最后一张背面是全年一览']);
     if (pages().some((p) => p.pair)) items.push(['ok', '7P 挂历：封面 + 6 张，每张两个月']);
+    if (isPro() && state.credit.mode !== 'ubai') items.push(['ok', state.credit.mode === 'own' && state.credit.text.trim() ? `封面署名：${state.credit.text.trim()}（会员）` : '封面不印署名（会员）']);
     if (state.strip.on || L.PAPERS[state.paper].fu) {
       const P = L.PAPERS[state.paper];
       const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
@@ -1085,6 +1104,23 @@
    * 页头账号：点头像不离开日历，弹出小菜单——我的台历（同步状态）、账号资料（在本页盖一层账号页）、
    * UBAI 账号中心、退出登录（退出后回到日历首页）。
    */
+  /* ================= 会员：去掉 / 换掉封面署名 =================
+   * 名单在服务器（tools/member.sh 管理）；这里只查自己的。免费用户的封面和年历上印「日历工房 · UBAI 构建部 × UBAI 飞脚制作部」。 */
+  let PLAN = { plan: 'free', until: null, uid: null };
+  const isPro = () => loggedIn() && PLAN.plan === 'pro';
+  async function loadPlan() {
+    if (!loggedIn()) { PLAN = { plan: 'free', until: null, uid: null }; syncers.forEach((f) => f()); renderAll(); return; }
+    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid }; syncers.forEach((f) => f()); renderAll(); } } catch (e) { /* 网络不通：按免费处理 */ }
+  }
+  /** 渲染用的署名：会员按设置；免费用户一律印 UBAI 署名 */
+  function creditCtx() {
+    if (!isPro() || state.credit.mode === 'ubai') return {};
+    return { credit: state.credit.mode === 'own' ? state.credit.text.trim() : '' };
+  }
+  function proDialog() {
+    if (!loggedIn()) return modal('去掉署名是会员功能', '<p>先登录 UBAI 前线部署账号，再开通会员。</p>', [['以后再说', 'ghost', closeModal], ['登录', 'primary', () => { closeModal(); openAuth('login'); }]]);
+    modal('去掉署名是会员功能', `<p>开通会员后，封面和年历上可以<b>不印署名</b>，或换成<b>你自己的署名</b>（如「某某印务 出品」）。</p><p>开通请联系 UBAI，并告诉我们你的账号编号：<b class="acct-no">${PLAN.uid || '（正在查询）'}</b></p>`, [['知道了', 'primary', closeModal]]);
+  }
   function renderAcct() {
     const el = $('acct'); if (!el) return;
     closeMenu();
@@ -1173,7 +1209,7 @@
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
     // 封面缩略图（与页面同一套排版）
     try {
-      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw' });
+      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
@@ -1284,10 +1320,10 @@
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
     // 关掉账号页：只有原本登录着、现在退出了，才清掉本机副本；没登录的人在试用，作品留着
-    if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && syncUid) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else { renderAcct(); if (!syncUid) setSyncState(''); } }, 380); return; }
+    if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && syncUid) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else { renderAcct(); if (!syncUid) setSyncState(''); } loadPlan(); }, 380); return; }
     if (e.data.ubai !== 'auth') return;
     setTimeout(async () => {
-      renderAcct();
+      renderAcct(); loadPlan();
       if (!loggedIn()) return;
       if (document.body.classList.contains('guest') || !syncUid) await afterLogin();
       const k = pendingExport; pendingExport = null;
@@ -1514,7 +1550,7 @@
   async function ensureExportUrls(ps) {
     for (const r of [...ps.map((pg) => resolveImg(pg.key)), logoRec(), qrRec()]) if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob);
   }
-  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...extra });
+  const exportCtx = (pg, extra) => ({ preview: false, interactive: false, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'x' + pg.key, title: `${workName()} ${pg.label}`, ...creditCtx(), ...extra });
   let busy = false;
 
   async function runExport(kind) {
@@ -1530,7 +1566,7 @@
    * 清晰度按长边像素：标准 2560、4K 3840。4K 要照片本身够大，不够就灰掉并说明。 */
   const DG = [{ v: 2560, name: '标准', note: '长边 2560 像素，公众号、朋友圈都清楚' }, { v: 3840, name: '4K', note: '长边 3840 像素，适合电脑大屏、4K 壁纸' }];
   function dgGeom(withStrip) {
-    const r0 = L.renderPage(state, pages()[0], { preview: false, trimView: true });
+    const r0 = L.renderPage(state, pages()[0], { preview: false, trimView: true, ...creditCtx() });
     const defs = withStrip ? L.piecesFor(state) : [];
     const tw = r0.size.tw, th = r0.size.th;
     const above = defs.filter((d) => d.pos === 'above'), below = defs.filter((d) => d.pos === 'below');
@@ -1715,7 +1751,7 @@
     lastSig = sig(); save();
     if (!loggedIn() && sync.uid && !sync.dirty) await clearLocal(); // 在别处退出过：清掉本机副本
     renderAcct();
-    if (loggedIn()) afterLogin();
+    if (loggedIn()) { afterLogin(); loadPlan(); }
     const q = new URLSearchParams(location.search);
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
     if (q.get('out') === '1') toast('已退出登录');

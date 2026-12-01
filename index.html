@@ -23,7 +23,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-title" content="日历工房">
 <meta name="application-name" content="日历工房">
-<link rel="stylesheet" href="css/app.css?v=48">
+<link rel="stylesheet" href="css/app.css?v=49">
 </head>
 <body>
 <header class="topbar">
@@ -172,6 +172,12 @@
         <input type="text" id="footR" maxlength="20" placeholder="右边一句，如：—— 驱动灵感，拓展无限边界" autocomplete="off" aria-label="落款右边一句">
         <p class="tip" id="footHint">每个月页底部一条细线，配一行小字；不填就不印</p>
       </div>
+      <div class="mt-field" id="creditField">
+        <div class="mt-head"><span>封面署名</span><span class="pro-tag" id="creditTag">会员功能</span></div>
+        <div class="seg credit-seg" id="creditMode"><button data-v="ubai">日历工房</button><button data-v="none">不印</button><button data-v="own">我的署名</button></div>
+        <input type="text" id="creditText" maxlength="20" placeholder="如：某某印务 出品" autocomplete="off" aria-label="自己的署名" hidden>
+        <p class="tip" id="creditHint"></p>
+      </div>
       <div class="logo-row">
         <input type="file" id="logoFile" accept="image/png,image/jpeg,image/webp" hidden>
         <button class="logo-tile" type="button" id="logoAdd" title="每一页都会放上标志，建议用透明底 PNG"><span class="logo-prev" id="logoPrev" hidden><img id="logoImg" alt="已上传的标志"></span><span id="logoAddTxt">企业标志</span></button>
@@ -289,17 +295,17 @@
 <div id="printRoot" aria-hidden="true"></div>
 <style id="printPageStyle"></style>
 
-<script src="js/data/lunar-data.js?v=48"></script>
-<script src="js/data/holidays.js?v=48"></script>
-<script src="js/calendar-core.js?v=48"></script>
-<script src="js/layout.js?v=48"></script>
-<script src="js/export.js?v=48"></script>
-<script src="js/print.js?v=48"></script>
-<script src="js/art.js?v=48"></script>
-<script src="js/templates.js?v=48"></script>
+<script src="js/data/lunar-data.js?v=49"></script>
+<script src="js/data/holidays.js?v=49"></script>
+<script src="js/calendar-core.js?v=49"></script>
+<script src="js/layout.js?v=49"></script>
+<script src="js/export.js?v=49"></script>
+<script src="js/print.js?v=49"></script>
+<script src="js/art.js?v=49"></script>
+<script src="js/templates.js?v=49"></script>
 <script src="/account/ubai-account.js"></script>
-<script src="js/app.js?v=48"></script>
-<script src="js/wechat-share.js?v=48"></script>
+<script src="js/app.js?v=49"></script>
+<script src="js/wechat-share.js?v=49"></script>
 <script>
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>

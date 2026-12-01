@@ -1105,3 +1105,12 @@ html, body { overflow-x: clip; }
 }
 .v3d-mark .cobrand .lg-f img { filter: brightness(0) opacity(.85); }
 .v3d-mark .cobrand i { color: var(--faint); }
+
+/* 会员功能：封面署名 */
+.pro-tag { font-size: 17px; color: #9a6b2c; border: 1px solid currentColor; border-radius: 999px; padding: 0 10px; line-height: 1.6; opacity: .85; }
+.pro-tag.on { color: var(--wine-1); }
+.credit-seg { margin: 8px 0 6px; }
+.credit-seg button.locked { opacity: .55; }
+.credit-seg button.locked::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 5px; vertical-align: 2px; border-radius: 50%; background: var(--gold-2); }
+#creditText { margin-top: 4px; }
+.acct-no { font-size: 1.15em; letter-spacing: .05em; color: var(--wine-1); }

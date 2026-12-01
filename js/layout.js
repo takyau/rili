@@ -244,9 +244,11 @@
    * 出品署名（封面、年历海报）：一行小字，放在文字安全区之内、与正文拉开距离，不抢主体。
    */
   const CREDIT = '日历工房 · UBAI 构建部 × UBAI 飞脚制作部';
-  function drawCredit(B, x, base, size, anchor, bounds) {
-    B.text(x, base, CREDIT, size, { anchor, fill: B.theme.sub, opacity: 0.85, bounds, role: 'credit' });
-    return emWidth(CREDIT) * size;
+  /** 署名文字：ctx.credit 未给 = UBAI 出品；'' = 不印（会员）；其他字符串 = 换成自己的署名（会员） */
+  const creditOf = (ctx) => (ctx && typeof ctx.credit === 'string' ? ctx.credit.trim() : CREDIT);
+  function drawCredit(B, x, base, size, anchor, bounds, text = CREDIT) {
+    B.text(x, base, text, size, { anchor, fill: B.theme.sub, opacity: 0.85, bounds, role: 'credit' });
+    return emWidth(text) * size;
   }
 
   /**
@@ -1043,7 +1045,7 @@
       const hw = emWidth(header, 0.3) * meta;
       if (x - cal.x >= hw + legendSize * 2) B.text(cal.x, lyb, header, meta, { ls: 0.3, fill: th.sub, bounds: { ...lb, y: lb.y - 0.5, h: lb.h + 1 }, role: 'header', minPt: T.meta });
       else inlineOk = false;
-    } else if (x - cal.x > emWidth(CREDIT) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb);
+    } else if (creditOf(ctx) && x - cal.x > emWidth(creditOf(ctx)) * legendSize + legendSize * 2) drawCredit(B, cal.x, lyb, legendSize, 'start', lb, creditOf(ctx));
     B.report.sizes = { tier: tier.name, datePt: f2(date / PT), subPt: showSub ? f2(sub / PT) : 0, weekPt: f2(wSize / PT), metaPt: f2(meta / PT), cols, cellW: f2(cw), cellH: f2(ch), minDate: T.date };
     if (!inlineOk) B.report.needHeaderAbove = true;
     return finish(B, s, W, H, bleed, R, ctx);
@@ -1095,7 +1097,8 @@
     let big = Math.min(cal.h * (R.img ? 0.5 : 0.32), cal.w * 0.96 / emWidth(yStr), 110);
     const line1 = `${C.ganzhiYear(year)}年 · 生肖${C.zodiacOf(year)}`;
     const line2 = C.yearCn(year) + '年';
-    const cSize = pt(T.legend), cReserve = cSize * 3;
+    const credit = creditOf(ctx);
+    const cSize = pt(T.legend), cReserve = credit ? cSize * 3 : 0;
     const logoRec = ctx.logo && ctx.logo();
     let logoBox = logoRec ? logoFit(logoRec, (LOGO_H[tierFor(W, H).name] || 8) * 1.6, cal.w * 0.6) : null;
     let logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
@@ -1123,10 +1126,11 @@
     y += t1 * 0.12 + meta * 1.7 - meta * 0.12;
     B.text(cal.x, y, line2, meta, { ls: 0.3, fill: th.sub, bounds: bx, role: 'meta', minPt: T.meta });
     if (header) fitHeader(B, header, cal.x, y + meta * 1.5, cal.w, meta, T.meta);
-    if (emWidth(CREDIT) * cSize <= cal.w) drawCredit(B, cal.x + cal.w, cal.y + cal.h - cSize * 0.12, cSize, 'end', cal);
+    if (!credit) { /* 会员：不印署名 */ }
+    else if (emWidth(credit) * cSize <= cal.w) drawCredit(B, cal.x + cal.w, cal.y + cal.h - cSize * 0.12, cSize, 'end', cal, credit);
     else { // 文字栏太窄：放到底部留白（有企业信息条时，紧贴在信息条上方）
       const base = ctx.stripInfo ? H - ctx.stripInfo.h - 1.2 : Hc - Math.max(5, R.m * 0.5) - cSize * 0.12;
-      drawCredit(B, R.content.x + R.content.w, base, cSize, 'end', { x: 3, y: 3, w: W - 6, h: base + 0.5 - 3 });
+      drawCredit(B, R.content.x + R.content.w, base, cSize, 'end', { x: 3, y: 3, w: W - 6, h: base + 0.5 - 3 }, credit);
     }
     B.report.sizes = { tier: tierFor(W, H).name, datePt: f2(big / PT), subPt: 0, weekPt: 0, metaPt: f2(meta / PT), minDate: 0 };
     return finish(B, s, W, H, bleed, R, ctx);

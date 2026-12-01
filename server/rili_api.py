@@ -9,6 +9,8 @@
 上线：nginx 把 theubai.cn/rili/api/ 转到 127.0.0.1:8095/api/（见 server/rili.locations.conf）。
 登录：不另设账号，把请求里的 UBAI 账号 Cookie（ubai_sid）转给本机账号服务 /api/me 核对身份。
 存储：/var/lib/rili/u/<账号编号>/project.json 与 img/<sha256>；每个账号只能读写自己的目录。
+会员：/var/lib/rili/members.json，{"<账号编号>": {"plan": "pro", "until": "2027-12-31", "note": "备注"}}；
+      用 tools/member.sh 增删。到期日当天仍有效。前端用 GET /api/plan 查询（只查自己的）。
 注销：账号服务删除账号时调用本机 /internal/purge，日历数据一并删除（这个地址 nginx 不转发，外网访问不到）。
 """
 import argparse
@@ -53,6 +55,30 @@ class ApiError(Exception):
     def __init__(self, code, msg):
         super().__init__(msg)
         self.code, self.msg = code, msg
+
+
+# ---------------------------------------------------------------- 会员
+_members = {'mtime': None, 'data': {}}
+
+
+def plan_of(base, uid):
+    """读会员名单（文件改了才重读），返回 {plan, until}；不在名单或已过期 = 免费"""
+    path = os.path.join(base, 'members.json')
+    try:
+        mt = os.path.getmtime(path)
+        if mt != _members['mtime']:
+            with open(path, encoding='utf-8') as f:
+                _members['data'] = json.load(f) or {}
+            _members['mtime'] = mt
+    except FileNotFoundError:
+        _members['data'], _members['mtime'] = {}, None
+    except (OSError, ValueError) as e:
+        print('[会员名单读取失败] %r' % e, flush=True)
+    m = _members['data'].get(str(int(uid))) or {}
+    until = str(m.get('until') or '')
+    if m.get('plan') in ('pro',) and re.match(r'^\d{4}-\d{2}-\d{2}$', until) and until >= time.strftime('%Y-%m-%d', time.localtime()):
+        return {'plan': m['plan'], 'until': until}
+    return {'plan': 'free', 'until': None}
 
 
 # ---------------------------------------------------------------- 存储
@@ -256,6 +282,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._origin_ok()
             uid = self._user()
             limit('%s:%s' % (uid, m), 600, 600)
+            if p == '/api/plan' and m == 'GET':
+                return self._send(200, dict(plan_of(S.base, uid), uid=uid))
             if p == '/api/project' and m == 'GET':
                 proj = S.load(uid)
                 if proj:

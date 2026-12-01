@@ -18,6 +18,11 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 - Registration, login and accounts use the shared UBAI account service in GitHub `takyau/ubai-home` (source in `account/source/`, locally at `~/Projects/ubai-home`).
 - Release it with `bash account/deploy/deploy.sh` (commit first). Release the homepage with `bash deploy/deploy.sh prod`.
 
+## Membership
+- Paid feature so far: removing or replacing the cover/year-poster credit line 「日历工房 · UBAI 构建部 × UBAI 飞脚制作部」. Free users always get the UBAI credit.
+- Member list lives on the server at `/var/lib/rili/members.json`, managed with `sh tools/member.sh list | add <账号编号> <YYYY-MM-DD> <备注> | del <账号编号>`. Changes apply immediately, no restart.
+- Users see their 账号编号 in the dialog that opens when a free user taps 「不印 / 我的署名」.
+
 ## Server-only change
 - rili was added to the WeChat signature allowlist in the Mood service (`/opt/ubai-mood.release-20260930004027/server.mjs`). This change is not in any repo. **If the WeChat share card breaks after a Mood release, check this first.**
 

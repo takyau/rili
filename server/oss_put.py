@@ -3,10 +3,12 @@
 
   python3 oss_put.py <本地文件> <对象名>        例：python3 oss_put.py /var/backups/rili/rili-20261202.tar.gz rili/rili-20261202.tar.gz
 
-配置 /etc/rili/oss.json（root 所有，权限 600）：
-  {"endpoint": "oss-cn-hangzhou-internal.aliyuncs.com", "bucket": "存储桶名", "access_key_id": "...", "access_key_secret": "..."}
+配置 /etc/rili/oss.json：
+  {"endpoint": "oss-cn-hangzhou-internal.aliyuncs.com", "bucket": "ubai-rili-backup", "role": "UBAI-Mood-DirectMail"}
+  · role：服务器（ECS）绑定的 RAM 角色（和 Mood 发邮件共用，加了 rili-backup-write 这条权限）。上传时向本机元数据服务要一张临时通行证，服务器上不存任何密钥；
+    也可以改用 "access_key_id" / "access_key_secret"。
   · endpoint 用「内网」地址（-internal），同地域的服务器上传不收流量费；
-  · 这个 AccessKey 只给「往这个桶的 rili/ 目录里放文件」的权限，读不了、删不了——服务器万一被攻破，也动不了已有的异地备份。
+  · 备份这条权限只能「往这个桶的 rili/ 目录里放文件」，读不了、删不了——服务器万一被攻破，也动不了已有的异地备份。
 """
 import base64
 import email.utils
@@ -24,18 +26,26 @@ CONF = os.environ.get('RILI_OSS_CONF', '/etc/rili/oss.json')
 def put(path, key):
     with open(CONF, encoding='utf-8') as f:
         c = json.load(f)
+    akid, secret, token = c.get('access_key_id'), c.get('access_key_secret'), None
+    if c.get('role'):  # 服务器角色：临时通行证（几小时有效），每次现取
+        meta = 'http://100.100.100.200/latest/meta-data/ram/security-credentials/' + c['role']
+        with urllib.request.urlopen(meta, timeout=5) as r:
+            t = json.loads(r.read().decode())
+        akid, secret, token = t['AccessKeyId'], t['AccessKeySecret'], t['SecurityToken']
     with open(path, 'rb') as f:
         data = f.read()
     md5 = base64.b64encode(hashlib.md5(data).digest()).decode()
     ctype = 'application/gzip'
     date = email.utils.formatdate(usegmt=True)
-    # OSS 签名（V1）：VERB \n Content-MD5 \n Content-Type \n Date \n /bucket/key
-    sts = 'PUT\n%s\n%s\n%s\n/%s/%s' % (md5, ctype, date, c['bucket'], key)
-    sig = base64.b64encode(hmac.new(c['access_key_secret'].encode(), sts.encode(), hashlib.sha1).digest()).decode()
+    # OSS 签名（V1）：VERB \n Content-MD5 \n Content-Type \n Date \n [x-oss-* 头] /bucket/key
+    oss_h = ('x-oss-security-token:%s\n' % token) if token else ''
+    sts = 'PUT\n%s\n%s\n%s\n%s/%s/%s' % (md5, ctype, date, oss_h, c['bucket'], key)
+    sig = base64.b64encode(hmac.new(secret.encode(), sts.encode(), hashlib.sha1).digest()).decode()
     url = 'https://%s.%s/%s' % (c['bucket'], c['endpoint'], key)
-    req = urllib.request.Request(url, data=data, method='PUT', headers={
-        'Content-MD5': md5, 'Content-Type': ctype, 'Date': date,
-        'Authorization': 'OSS %s:%s' % (c['access_key_id'], sig)})
+    headers = {'Content-MD5': md5, 'Content-Type': ctype, 'Date': date, 'Authorization': 'OSS %s:%s' % (akid, sig)}
+    if token:
+        headers['x-oss-security-token'] = token
+    req = urllib.request.Request(url, data=data, method='PUT', headers=headers)
     with urllib.request.urlopen(req, timeout=120) as r:  # OSS 会核对 Content-MD5，传坏了会拒收
         if r.status != 200:
             raise SystemExit('上传失败：HTTP %s' % r.status)

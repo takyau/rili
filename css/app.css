@@ -1477,3 +1477,18 @@ button.pro-tag.on { cursor: default; }
   background: conic-gradient(from 0deg, rgba(246,223,174,.28) 0deg, rgba(246,223,174,.28) 40deg, #f6dfae 100deg, #ffffff 120deg, #e2b56a 160deg, rgba(246,223,174,.28) 240deg, rgba(246,223,174,.28) 360deg); }
 .who.is-pro .av::before { background: conic-gradient(from 0deg, rgba(246,223,174,.35) 0deg, rgba(246,223,174,.35) 40deg, #f6dfae 100deg, #ffffff 120deg, #e2b56a 160deg, rgba(246,223,174,.35) 240deg, rgba(246,223,174,.35) 360deg); }
 .d-hero .d-seal { color: var(--wine-3); background: var(--gold-grad); box-shadow: inset 0 0 0 1.5px rgba(123,26,44,.35); }
+/* 手机上开通会员：请到电脑上扫码。一台小电脑，屏幕上的二维码被一道金光慢慢扫过；网址点一下就复制 */
+.pay-far { padding: 6px; height: 176px; }
+.far-art { width: 100%; height: 100%; overflow: visible; }
+.far-scr { fill: #fbf7f0; stroke: var(--wine-1); stroke-width: 2.2; }
+.far-base { fill: none; stroke: var(--wine-1); stroke-width: 2.2; stroke-linejoin: round; }
+.far-qr rect { fill: var(--wine-1); opacity: .85; }
+.far-beam { stroke: #d9a95c; stroke-width: 3; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(217,169,92,.8)); animation: farScan 2.6s cubic-bezier(.45,0,.55,1) infinite alternate; }
+@keyframes farScan { from { transform: translateY(0); } to { transform: translateY(46px); } }
+.pay-url { margin: 16px 0 0; padding: 4px 14px; border: 0; background: none; font: 600 22px/1.3 var(--serif); letter-spacing: .06em; color: var(--wine-1); cursor: pointer; position: relative; border-bottom: 1px solid rgba(201,149,74,.55); border-radius: 0; }
+.pay-url::after { content: '已复制'; position: absolute; left: 50%; top: -6px; transform: translate(-50%, 0); font: 400 17px/1 var(--sans, inherit); letter-spacing: .1em; color: #9a6b2c; opacity: 0; pointer-events: none; }
+.pay-url.copied::after { animation: farCopied 1.6s ease both; }
+@keyframes farCopied { 0% { opacity: 0; transform: translate(-50%, 0); } 20%, 70% { opacity: 1; transform: translate(-50%, -22px); } 100% { opacity: 0; transform: translate(-50%, -30px); } }
+.is-far .pay-tip { margin-top: 12px; line-height: 1.7; }
+.pay-qr.done .far-beam { animation: none; opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .far-beam { animation: none; } }

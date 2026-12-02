@@ -17,6 +17,8 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 ## Backups
 - Daily at 03:30 the server runs `/srv/rili-api/backup.sh` (from `server/backup.sh`, installed by `/etc/cron.d/rili-backup`). It writes `/var/backups/rili/rili-YYYYMMDD.tar.gz`, keeps 14 days, and logs to `backup.log`. The restore command is in the script header.
 - Off-site copy: after each backup, `server/oss_put.py` uploads it to Alibaba Cloud OSS bucket `ubai-rili-backup` (cn-hangzhou, private, internal endpoint) as `rili/rili-YYYYMMDD.tar.gz`, if `/etc/rili/oss.json` exists. No keys on the server: it uses the ECS instance's RAM role `UBAI-Mood-DirectMail` (shared with Mood's mail; an instance can carry only one role), which was given the custom policy `rili-backup-write` (`oss:PutObject` on `ubai-rili-backup/rili/*` only, so it cannot read or delete). Results are in `backup.log`. **If someone swaps the instance's RAM role, off-site backup stops; re-add `rili-backup-write` to the new role.**
+- Bucket lifecycle rule `rili-keep-180d` deletes `rili/` objects 180 days after upload.
+- Failure alert: if the local backup or the OSS upload fails, `server/alert.py` emails the owner through Mood's DirectMail sender (`no-reply@mail.theubai.cn`, same RAM role). Recipient is in `/etc/rili/alert.json` (not in the repo). No email means backups are fine.
 
 ## Account service
 - Registration, login and accounts use the shared UBAI account service in GitHub `takyau/ubai-home` (source in `account/source/`, locally at `~/Projects/ubai-home`).

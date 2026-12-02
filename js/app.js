@@ -1738,14 +1738,19 @@
     const plans = PLAN.pay.plans || { year: PLAN.pay.price };
     const save = plans.quarter ? plans.quarter * 4 - plans.year : 0;
     const renew = isPro();
-    modal(renew ? '续费会员' : '开通会员', `<div class="pay-card">
+    const far = farPay();
+    modal(renew ? '续费会员' : '开通会员', `<div class="pay-card${far ? ' is-far' : ''}">
         ${plans.quarter ? `<div class="seg pay-plans" id="payPlans"><button type="button" data-v="quarter">季度</button><button type="button" data-v="year">年度${save > 0 ? `<em>省 ${yuan(save)} 元</em>` : ''}</button></div>` : ''}
         <div class="pay-price"><b id="payAmt"></b><span id="payUnit"></span></div>
         <p class="pay-perk" id="payPerk"></p>
-        <div class="pay-qr" id="payQr"><i class="pay-wait" aria-hidden="true"></i></div>
-        <p class="pay-tip" id="payTip">${mobileUI() ? '截图后，用微信「扫一扫」从相册识别' : '微信扫一扫，付款后自动开通'}</p>
+        ${far ? `<div class="pay-qr pay-far" id="payQr">${FAR_ART}</div>
+        <button type="button" class="pay-url" id="payUrl">theubai.cn/rili</button>
+        <p class="pay-tip" id="payTip">在电脑上打开，扫码开通<br>付好了，这里会一起亮起来</p>`
+        : `<div class="pay-qr" id="payQr"><i class="pay-wait" aria-hidden="true"></i></div>
+        <p class="pay-tip" id="payTip">微信扫一扫，付款后自动开通</p>`}
       </div>`, [['以后再说', 'ghost', closeModal]]);
     let turn = 0;
+    if (far) return payFar(plans, plan, want, renew);
     const load = async (pl) => {
       const my = ++turn;
       if ($('payPlans')) $('payPlans').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === pl));
@@ -1773,6 +1778,37 @@
     };
     if ($('payPlans')) $('payPlans').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.classList.contains('on')) load(b.dataset.v); };
     load(plans[plan] ? plan : 'year');
+  }
+  /* 手机、平板（只有触屏、没有鼠标）：自己扫不了自己的二维码 → 请用户到电脑上扫；电脑上付好，手机这边一起盖印 */
+  const farPay = () => !!(window.matchMedia && matchMedia('(pointer: coarse)').matches && !matchMedia('(hover: hover)').matches);
+  const FAR_ART = `<svg class="far-art" viewBox="0 0 160 120" aria-hidden="true">
+      <rect class="far-scr" x="30" y="22" width="100" height="64" rx="5"/>
+      <path class="far-base" d="M18 92h124l-8 8H26z"/>
+      <g class="far-qr"><rect x="66" y="36" width="12" height="12"/><rect x="82" y="36" width="12" height="12"/><rect x="66" y="52" width="12" height="12"/><rect x="84" y="54" width="4" height="4"/><rect x="90" y="60" width="4" height="4"/><rect x="84" y="62" width="4" height="4"/></g>
+      <path class="far-beam" d="M48 30h64"/>
+    </svg>`;
+  function payFar(plans, plan, want, renew) {
+    const pick = (pl) => {
+      if ($('payPlans')) $('payPlans').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === pl));
+      $('payAmt').textContent = yuan(plans[pl]); $('payUnit').textContent = pl === 'quarter' ? '元 / 季度' : '元 / 年';
+      $('payPerk').textContent = renew ? `现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}` : '月历页不印署名，或换成你自己的';
+    };
+    if ($('payPlans')) $('payPlans').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.classList.contains('on')) pick(b.dataset.v); };
+    pick(plans[plan] ? plan : 'year');
+    const u = $('payUrl');
+    u.onclick = async () => {
+      try { await navigator.clipboard.writeText('https://theubai.cn/rili/'); } catch (e) { return; }
+      u.classList.remove('copied'); void u.offsetWidth; u.classList.add('copied');
+    };
+    // 电脑上付款成功后，这边每三秒看一眼会员状态，一变就盖印
+    const was = PLAN.until, box = $('payQr');
+    (async () => {
+      for (let i = 0; i < 1200; i++) {
+        await sleep(3000); if ($('modal').hidden || $('payQr') !== box) return;
+        let r = null; try { r = await api('GET', 'plan'); } catch (e) { continue; }
+        if (r.status === 200 && r.json && r.json.plan === 'pro' && r.json.until !== was) return paidCeremony(r.json.until, want);
+      }
+    })();
   }
   /** 到账：二维码淡去，盖一枚「会员」印，写上到期日；然后把用户刚才点的选项切过去 */
   async function paidCeremony(until, want) {

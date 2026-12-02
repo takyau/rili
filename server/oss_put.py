@@ -23,15 +23,24 @@ import urllib.request
 CONF = os.environ.get('RILI_OSS_CONF', '/etc/rili/oss.json')
 
 
+def role_creds(role):
+    """服务器角色的临时通行证（几小时有效），每次现取。先要一张元数据令牌（加固模式也能用）"""
+    md = 'http://100.100.100.200/latest/'
+    req = urllib.request.Request(md + 'api/token', method='PUT', headers={'X-aliyun-ecs-metadata-token-ttl-seconds': '600'})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        tok = r.read().decode()
+    req = urllib.request.Request(md + 'meta-data/ram/security-credentials/' + role, headers={'X-aliyun-ecs-metadata-token': tok})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        t = json.loads(r.read().decode())
+    return t['AccessKeyId'], t['AccessKeySecret'], t['SecurityToken']
+
+
 def put(path, key):
     with open(CONF, encoding='utf-8') as f:
         c = json.load(f)
     akid, secret, token = c.get('access_key_id'), c.get('access_key_secret'), None
-    if c.get('role'):  # 服务器角色：临时通行证（几小时有效），每次现取
-        meta = 'http://100.100.100.200/latest/meta-data/ram/security-credentials/' + c['role']
-        with urllib.request.urlopen(meta, timeout=5) as r:
-            t = json.loads(r.read().decode())
-        akid, secret, token = t['AccessKeyId'], t['AccessKeySecret'], t['SecurityToken']
+    if c.get('role'):
+        akid, secret, token = role_creds(c['role'])
     with open(path, 'rb') as f:
         data = f.read()
     md5 = base64.b64encode(hashlib.md5(data).digest()).decode()

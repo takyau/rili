@@ -252,7 +252,7 @@
       if (document.activeElement !== $('creditText')) $('creditText').value = state.credit.text;
       $('creditTag').textContent = pro ? `会员 · 至 ${PLAN.until}` : '会员功能';
       $('creditTag').classList.toggle('on', pro);
-      $('creditHint').textContent = mode === 'none' ? '月历页上不印署名' : mode === 'own' ? '印在每个月页底部左边，和图例同一行' : '每个月页底部左边一行小字：日历工房 · UBAI 构建部 × 飞脚制作部（封面不印）';
+      $('creditHint').textContent = mode === 'own' && pro ? '印在每月页左下角' : ''; // 按钮已经说清楚，不再重复
     });
     $('headerText').addEventListener('input', (e) => { state.headerText = e.target.value.replace(/[\r\n]/g, '').slice(0, 30); onChange('headerText'); });
     syncers.push(() => { if (document.activeElement !== $('headerText')) $('headerText').value = state.headerText; });
@@ -281,7 +281,7 @@
       [['stName', 'name'], ['stSlogan', 'slogan'], ['stPhone', 'phone'], ['stAddr', 'addr']].forEach(([id, k]) => { if (document.activeElement !== $(id)) $(id).value = st[k]; });
       $('stStyle').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === st.style));
       const PP = L.PAPERS[state.paper];
-      $('stripHint').textContent = PP.fu ? '印在下牌（月历下方的广告位），内页保持干净' : PP.kind === 'wall' ? '印在挂历顶部的挂板上，内页保持干净' : '印在台历底座正面，内页保持干净';
+      $('stripHint').textContent = PP.fu ? '印在下牌的广告位' : PP.kind === 'wall' ? '印在挂历顶部的挂板上' : '印在台历底座正面';
     });
     // 二维码（印在信息条右侧）
     $('qrAdd').addEventListener('click', () => $('qrFile').click());
@@ -980,8 +980,7 @@
     const rec = resolveImg(pg.key);
     $('zoom').value = rec ? rec.crop.zoom : 1;
     ['zoom', 'zoomIn', 'zoomOut', 'zoomReset'].forEach((id) => { $(id).disabled = !rec; });
-    const pgF = pg.back ? (ps.slice(state.page).find((p) => !p.back) || pg) : pg; // 背面不放照片：从下一张正面起
-    $('photoHint').textContent = state.mode === 'set' ? `可一次选多张，从「${pgF.label}」起放` : '选一张，或直接拖到页面上';
+    $('photoHint').textContent = ''; // 点「放照片」本来就能多选，不再写说明
     $('photoTools').classList.toggle('off', !rec);
   }
 
@@ -1697,12 +1696,18 @@
   const isPro = () => loggedIn() && PLAN.plan === 'pro';
   async function loadPlan() {
     if (!loggedIn()) { PLAN = { plan: 'free', until: null, uid: null }; syncers.forEach((f) => f()); renderAll(); return; }
-    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid, pay: r.json.pay || null }; syncers.forEach((f) => f()); renderAll(); if ($('dPro')) renderPro(); } } catch (e) { /* 网络不通：按免费处理 */ }
+    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid, pay: r.json.pay || null }; syncers.forEach((f) => f()); renderAll(); if ($('dPro')) renderPro(); markPro(); } } catch (e) { /* 网络不通：按免费处理 */ }
   }
   /** 渲染用的署名：会员按设置；免费用户一律印 UBAI 署名 */
   function creditCtx() {
     if (!isPro() || state.credit.mode === 'ubai') return {};
     return { credit: state.credit.mode === 'own' ? state.credit.text.trim() : '' };
+  }
+  /** 会员的头像：一圈慢慢流动的香槟金光环（顶栏小头像、个人中心大头像都有） */
+  function markPro() {
+    const pro = isPro();
+    const wb = $('whoBtn'); if (wb) wb.classList.toggle('is-pro', pro);
+    document.querySelectorAll('.d-av').forEach((a) => a.classList.toggle('is-pro', pro));
   }
   /** 个人中心里的会员一行：免费 →「开通会员 · 99 元 / 年」；会员 →「会员 · 到 某年某月某日」，点了续费一年 */
   function renderPro() {
@@ -1710,7 +1715,7 @@
     const on = !!(PLAN.pay && PLAN.pay.on), pro = isPro();
     box.hidden = !on && !pro;
     $('dProLb').textContent = pro ? '会员' : '开通会员';
-    $('dProVal').textContent = pro ? `到 ${cnDate(PLAN.until)}${on ? ' · 续费' : ''}` : on ? `${yuan(PLAN.pay.price)} 元 / 年` : '';
+    $('dProVal').textContent = pro ? `到 ${cnDate(PLAN.until)}${on ? ' · 续费' : ''}` : on ? `${yuan(PLAN.pay.price)} 元 / 年` : ''; // 季度价在付款卡片里选
     box.classList.toggle('is-pro', pro);
     $('dProBtn').onclick = () => { if (!on) return; closeDrawer(); setTimeout(() => payDialog(), 260); };
   }
@@ -1729,37 +1734,53 @@
   }));
   const yuan = (fen) => (fen % 100 ? (fen / 100).toFixed(2) : String(fen / 100));
   const cnDate = (d) => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y} 年 ${m} 月 ${dd} 日` : ''; };
-  async function payDialog(want) {
-    const price = PLAN.pay.price;
-    modal(isPro() ? '续费会员' : '开通会员', `<div class="pay-card">
-        <div class="pay-price"><b>${yuan(price)}</b><span>元 / 年</span></div>
-        <p class="pay-perk">${isPro() ? `现在到 ${cnDate(PLAN.until)}，续费后再加一年` : '月历页不印署名，或换成你自己的'}</p>
+  async function payDialog(want, plan = 'year') {
+    const plans = PLAN.pay.plans || { year: PLAN.pay.price };
+    const save = plans.quarter ? plans.quarter * 4 - plans.year : 0;
+    const renew = isPro();
+    modal(renew ? '续费会员' : '开通会员', `<div class="pay-card">
+        ${plans.quarter ? `<div class="seg pay-plans" id="payPlans"><button type="button" data-v="quarter">季度</button><button type="button" data-v="year">年度${save > 0 ? `<em>省 ${yuan(save)} 元</em>` : ''}</button></div>` : ''}
+        <div class="pay-price"><b id="payAmt"></b><span id="payUnit"></span></div>
+        <p class="pay-perk" id="payPerk"></p>
         <div class="pay-qr" id="payQr"><i class="pay-wait" aria-hidden="true"></i></div>
         <p class="pay-tip" id="payTip">${mobileUI() ? '截图后，用微信「扫一扫」从相册识别' : '微信扫一扫，付款后自动开通'}</p>
       </div>`, [['以后再说', 'ghost', closeModal]]);
-    const box = $('payQr'), tip = $('payTip');
-    let r;
-    try { r = await api('POST', 'pay/order'); } catch (e) { r = { status: 0, json: null }; }
-    if (r.status !== 200 || !r.json || !r.json.code_url) { tip.textContent = (r.json && r.json.error) || '暂时连不上微信支付，请稍后再试'; box.classList.add('off'); return; }
-    const no = r.json.no; box.dataset.no = no;
-    try {
-      const q = (await loadQr())(0, 'M'); q.addData(r.json.code_url); q.make();
-      box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true, alt: '微信支付二维码' });
-    } catch (e) { tip.textContent = '二维码没加载出来，请刷新页面再试'; return; }
-    // 每两秒问一次付了没有；对话框关了、换了内容就停
-    const alive = () => !$('modal').hidden && $('payQr') && $('payQr').dataset.no === no;
-    for (let i = 0; i < 3600 && alive(); i++) {
-      await sleep(2000); if (!alive()) return;
-      let st = null; try { st = await api('GET', `pay/order/${no}`); } catch (e) { continue; }
-      if (st.status === 200 && st.json && st.json.status === 'paid') return paidCeremony(st.json.until, want);
-    }
+    let turn = 0;
+    const load = async (pl) => {
+      const my = ++turn;
+      if ($('payPlans')) $('payPlans').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === pl));
+      $('payAmt').textContent = yuan(plans[pl]); $('payUnit').textContent = pl === 'quarter' ? '元 / 季度' : '元 / 年';
+      $('payPerk').textContent = renew ? `现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}` : '月历页不印署名，或换成你自己的';
+      const box = $('payQr'), tip = $('payTip');
+      box.classList.remove('off'); delete box.dataset.no; box.innerHTML = '<i class="pay-wait" aria-hidden="true"></i>';
+      let r;
+      try { r = await api('POST', 'pay/order', { plan: pl }); } catch (e) { r = { status: 0, json: null }; }
+      if (my !== turn || !$('payQr')) return;
+      if (r.status !== 200 || !r.json || !r.json.code_url) { tip.textContent = (r.json && r.json.error) || '暂时连不上微信支付，请稍后再试'; box.classList.add('off'); return; }
+      const no = r.json.no;
+      try {
+        const q = (await loadQr())(0, 'M'); q.addData(r.json.code_url); q.make();
+        if (my !== turn) return;
+        box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true, alt: '微信支付二维码' }); box.dataset.no = no;
+      } catch (e) { tip.textContent = '二维码没加载出来，请刷新页面再试'; return; }
+      // 每两秒问一次付了没有；对话框关了、换了季度 / 年度就停
+      const alive = () => !$('modal').hidden && $('payQr') && $('payQr').dataset.no === no;
+      for (let i = 0; i < 3600 && alive(); i++) {
+        await sleep(2000); if (!alive()) return;
+        let st = null; try { st = await api('GET', `pay/order/${no}`); } catch (e) { continue; }
+        if (st.status === 200 && st.json && st.json.status === 'paid') return paidCeremony(st.json.until, want);
+      }
+    };
+    if ($('payPlans')) $('payPlans').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.classList.contains('on')) load(b.dataset.v); };
+    load(plans[plan] ? plan : 'year');
   }
   /** 到账：二维码淡去，盖一枚「会员」印，写上到期日；然后把用户刚才点的选项切过去 */
   async function paidCeremony(until, want) {
     const box = $('payQr'); if (!box) return;
     box.classList.add('done');
     const seal = document.createElement('i'); seal.className = 'gift-seal pay-seal'; seal.textContent = '会员'; box.append(seal);
-    const tip = $('payTip'); tip.classList.add('ok'); tip.textContent = `${isPro() ? '已续费' : '已开通'} · 到 ${cnDate(until)}`;
+    const tip = $('payTip'); tip.classList.add('ok'); tip.textContent = `${$('modalTitle').textContent === '续费会员' ? '已续费' : '已开通'} · 到 ${cnDate(until)}`;
+    if ($('payPlans')) $('payPlans').style.visibility = 'hidden';
     const acts = $('modalActions'); if (acts) acts.style.visibility = 'hidden';
     await loadPlan();
     if (want && want !== 'ubai' && isPro()) { state.credit = { ...state.credit, mode: want }; onChange('credit'); syncers.forEach((f) => f()); }
@@ -1775,6 +1796,7 @@
     if (!loggedIn()) { el.innerHTML = '<button class="btn ghost" type="button" id="loginBtn">登录 / 注册</button>'; $('loginBtn').onclick = () => openAuth('login'); return; }
     el.innerHTML = '<button class="who" type="button" id="whoBtn" aria-haspopup="dialog" aria-expanded="false"><span class="av">我</span><span class="nm">我的账号</span><span class="caret" aria-hidden="true">▾</span></button>';
     $('whoBtn').onclick = (e) => { e.stopPropagation(); openDrawer(); };
+    markPro();
     const A = ACC();
     if (A) A.me().then((u) => {
       if (!u) { if (!loggedIn()) renderAcct(); return; }
@@ -1804,17 +1826,17 @@
   const esc = (x) => String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   function syncBadge() {
     const when = sync.updated ? new Date(sync.updated * 1000).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }) : '';
-    const busy = sync.dirty || pushing;
+    const busy = sync.dirty || pushing, problem = /失败|断开|失效|连不上/.test(syncText || '');
+    if (!busy && !problem) return ''; // 一切正常时不说话，出问题才提示
     return `<span class="d-chip ${busy ? 'busy' : 'ok'}"><i></i>${esc(busy ? (syncText || '正在保存…') : `已保存到账号${when ? ' · ' + when : ''}`)}</span>`;
   }
   function openDrawer() {
     const A = ACC(); const u = ME || {};
     const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
-    const since = u.since ? u.since.replace(/-/g, '.') + ' 加入' : '';
     $('dBody').innerHTML = `
       <header class="d-hero">
         <span class="d-av">${esc(nm.charAt(0).toUpperCase())}</span>
-        <div class="d-who"><h3 id="dName">${esc(nm)}</h3><p>${esc(u.email || '')}${since ? ' · ' + since : ''}</p></div>
+        <div class="d-who"><h3 id="dName">${esc(nm)}${isPro() ? '<i class="d-seal">会员</i>' : ''}</h3><p>${esc(u.email || '')}</p></div>
         <div id="dChip">${syncBadge()}</div>
       </header>
       <section class="d-cal" id="dCur"></section>
@@ -1854,7 +1876,7 @@
       </div>
       <button class="d-out" type="button" data-act="out"><span class="ic">${ICON.out}</span>退出登录</button>
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
-    renderCur(); renderWorks(!!syncUid); renderPro();
+    renderCur(); renderWorks(!!syncUid); renderPro(); markPro();
     const showProj = (c) => { if (c > 0) { $('dProj').hidden = false; $('dProjN').textContent = `${c} 个`; } };
     if (projectsTotal !== null) showProj(projectsTotal);
     else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });

@@ -1451,3 +1451,29 @@ button.pro-tag.on { cursor: default; }
 .d-pro .d-head .lb { color: var(--wine-1); font-weight: 600; letter-spacing: .08em; }
 .d-pro .d-head .val { color: #9a6b2c; }
 .d-pro.is-pro .d-head .lb { font-weight: 500; }
+
+/* 会员头像：一圈慢慢流动的香槟金光环（约 8 秒一圈）；名字旁一枚酒红「会员」小印 */
+.who.is-pro .av, .d-av.is-pro { position: relative; }
+.who.is-pro .av { box-shadow: 0 0 0 1px rgba(226,181,106,.55); }
+.who.is-pro .av::before, .d-av.is-pro::before { content: ''; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(from 0deg, rgba(246,223,174,0) 0deg, rgba(246,223,174,.15) 40deg, #f6dfae 95deg, #fffaf0 115deg, #e2b56a 150deg, rgba(226,181,106,0) 230deg, rgba(226,181,106,0) 360deg);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+  animation: proSpin 8s linear infinite; }
+.d-av.is-pro::before { inset: -7px; }
+.d-av.is-pro { box-shadow: 0 0 0 3px rgba(241,210,155,.5), 0 10px 24px rgba(30,4,10,.35); }
+@keyframes proSpin { to { transform: rotate(360deg); } }
+.d-seal { display: inline-grid; place-items: center; vertical-align: 3px; margin-left: 10px; padding: 1px 7px; font-style: normal; font-family: var(--serif); font-size: 17px; font-weight: 700; letter-spacing: .08em; color: #f6dfae; background: #8f1f33; border-radius: 5px; box-shadow: inset 0 0 0 1.5px rgba(246,223,174,.75); transform: rotate(-4deg); }
+@media (prefers-reduced-motion: reduce) { .who.is-pro .av::before, .d-av.is-pro::before { animation: none; } }
+#creditHint:empty, #photoHint:empty { display: none; }
+
+/* 付款卡片：季度 / 年度 二选一 */
+.pay-plans { margin: 2px 0 18px; border-radius: 999px; padding: 3px; background: var(--paper); border: 0; }
+.pay-plans button { border: 0; border-radius: 999px; padding: 6px 20px; font: inherit; font-size: 17px; letter-spacing: .12em; color: var(--sub); background: none; cursor: pointer; display: inline-flex; align-items: baseline; gap: 8px; transition: background .2s, color .2s, box-shadow .2s; }
+.pay-plans button em { font-style: normal; font-size: 17px; letter-spacing: 0; color: #9a6b2c; }
+.pay-plans button.on { background: #fff; color: var(--wine-1); font-weight: 600; box-shadow: 0 2px 8px rgba(74,13,26,.1); }
+.pay-plans button.on em { font-weight: 400; }
+/* 光环调亮：底下一圈淡金细线常在，上面一段亮金光慢慢转 */
+.d-av.is-pro::before { inset: -8px; -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px)); mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
+  background: conic-gradient(from 0deg, rgba(246,223,174,.28) 0deg, rgba(246,223,174,.28) 40deg, #f6dfae 100deg, #ffffff 120deg, #e2b56a 160deg, rgba(246,223,174,.28) 240deg, rgba(246,223,174,.28) 360deg); }
+.who.is-pro .av::before { background: conic-gradient(from 0deg, rgba(246,223,174,.35) 0deg, rgba(246,223,174,.35) 40deg, #f6dfae 100deg, #ffffff 120deg, #e2b56a 160deg, rgba(246,223,174,.35) 240deg, rgba(246,223,174,.35) 360deg); }
+.d-hero .d-seal { color: var(--wine-3); background: var(--gold-grad); box-shadow: inset 0 0 0 1.5px rgba(123,26,44,.35); }

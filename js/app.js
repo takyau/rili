@@ -1468,11 +1468,12 @@
         <small>正在编辑</small>
         <b class="w-name"${syncUid && sync.pid ? ' role="button" tabindex="0" title="点一下改名"' : ''}>${esc(syncUid ? curTitle() : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
         <span>${esc(P.name)} · ${ps.length} 页</span>
-        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button class="btn small${giftKnown() ? '' : ' is-new'}" type="button" data-wact="gift">送一份</button><button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
+        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button class="btn small${giftKnown() ? '' : ' is-new'}" type="button" data-wact="gift"><svg class="gift-ico" viewBox="0 0 20 20" aria-hidden="true"><rect class="gi-back" x="3" y="6" width="10" height="11" rx="2"/><rect class="gi-front" x="7" y="3" width="10" height="11" rx="2"/><path class="gi-arrow" d="M10.2 10.6l3.6-3.6M11 7h2.8v2.8"/></svg>送一份</button><button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
       </div>`;
     try {
       const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
-      const k = Math.min(96 / r.size.tw, 120 / r.size.th);
+      const sm = innerWidth <= 480; // 手机：封面小一点，给「继续制作」「送一份」并排留出地方
+      const k = Math.min((sm ? 80 : 96) / r.size.tw, (sm ? 100 : 120) / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
   }

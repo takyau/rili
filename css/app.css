@@ -1548,3 +1548,18 @@ button.pro-tag.on { cursor: default; }
 .gift-out .go-sub > span { display: inline-block; white-space: nowrap; }
 .gift-out .go-dot { font-style: normal; }
 @media (max-width: 480px) { .gift-out .go-sub > span { display: block; } .gift-out .go-dot { display: none; } }
+/* 「送一份」按钮里的小图标：两张叠着的卡片，前面那张带一个往外的箭头 = 复制一份送出去 */
+.d-cal-acts [data-wact="gift"] { display: inline-flex; align-items: center; gap: 6px; }
+.gift-ico { width: 19px; height: 19px; flex: none; fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.gift-ico .gi-back { stroke: var(--sub); opacity: .55; }
+.gift-ico .gi-front { stroke: var(--wine-1); fill: var(--card, #fff); }
+.gift-ico .gi-arrow { stroke: #c9954a; stroke-width: 1.7; }
+.d-cal-acts [data-wact="gift"]:hover .gift-ico .gi-front { transform: translate(.6px, -.6px); transition: transform .2s; }
+/* 手机：「继续制作」「送一份」并排放得下（加了图标之后）：按钮、间距稍收，标志卡左右留白不变 */
+@media (max-width: 480px) {
+  .d-cal { gap: 12px; padding: 14px; }
+  .d-cal-acts { gap: 6px; }
+  .d-cal-acts .btn { padding: 6px 11px; }
+  .d-cal-acts [data-wact="gift"] { gap: 4px; }
+  .gift-ico { width: 17px; height: 17px; }
+}

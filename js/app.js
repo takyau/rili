@@ -839,15 +839,26 @@
     $('vzOut').addEventListener('click', () => stepView(-1));
     $('vzVal').addEventListener('click', () => setView(1));
     // 触控板捏合 / Ctrl（⌘）+ 滚轮：以指针处为中心缩放
+    // 捏合落在照片上（页面没放大时）：缩放照片本身，不缩放页面
+    const onPhoto = (t) => view <= 1 && t && t.closest && t.closest('.img-hit');
     cv.addEventListener('wheel', (e) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault(); e.stopImmediatePropagation();
+      const hit = onPhoto(e.target);
+      if (hit) return zoomPhoto(hit, (z) => z * Math.exp(-e.deltaY * 0.01));
       setView(view * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY);
     }, { passive: false });
     // Safari 触控板捏合
-    let g0 = 1;
-    cv.addEventListener('gesturestart', (e) => { e.preventDefault(); g0 = view; });
-    cv.addEventListener('gesturechange', (e) => { e.preventDefault(); setView(g0 * e.scale, e.clientX, e.clientY); });
+    let g0 = 1, gHit = null, gz = 1;
+    cv.addEventListener('gesturestart', (e) => {
+      e.preventDefault(); g0 = view; gHit = onPhoto(e.target) || null;
+      const rec = gHit && resolveImg(gHit.dataset.imgkey); gz = rec ? rec.crop.zoom : 1; if (!rec) gHit = null;
+    });
+    cv.addEventListener('gesturechange', (e) => {
+      e.preventDefault();
+      if (gHit) return zoomPhoto(gHit, () => gz * e.scale);
+      setView(g0 * e.scale, e.clientX, e.clientY);
+    });
     // 手机：双指捏合（不在照片上时；在照片上是缩放照片）
     let tp = null;
     const mid = (a, b) => [(a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2];
@@ -1047,6 +1058,13 @@
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pfOpen) setPf(false); });
 
   /* ================= 照片拖动 / 缩放 ================= */
+  /** 缩放页面上的一张照片（滚轮、触控板捏合共用）：f 由当前倍数算出新倍数，限制在 1–5 倍 */
+  function zoomPhoto(hit, f) {
+    const rec = resolveImg(hit.dataset.imgkey); if (!rec) return;
+    rec.crop = { ...rec.crop, zoom: Math.min(5, Math.max(1, f(rec.crop.zoom))) };
+    const p = L.placeImage(frameOf(hit), rec, rec.crop); rec.crop = { zoom: p.zoom, cx: p.cx, cy: p.cy };
+    updateImagesFor(rec); $('zoom').value = rec.crop.zoom; scheduleSaveImg(rec); scheduleFilm();
+  }
   function frameOf(hit) { const [x, y, w, h] = hit.dataset.frame.split(',').map(Number); return { x, y, w, h }; }
   function updateImagesFor(rec) {
     document.querySelectorAll('#canvas svg, #film svg').forEach((svg) => {
@@ -1102,12 +1120,9 @@
     };
     window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
     cv.addEventListener('wheel', (e) => {
-      const hit = e.target.closest('.img-hit'); if (!hit || view > 1) return;
-      const rec = resolveImg(hit.dataset.imgkey); if (!rec) return;
+      const hit = e.target.closest('.img-hit'); if (!hit || view > 1 || !resolveImg(hit.dataset.imgkey)) return;
       e.preventDefault();
-      rec.crop = { ...rec.crop, zoom: Math.min(5, Math.max(1, rec.crop.zoom * Math.exp(-e.deltaY * 0.0015))) };
-      const p = L.placeImage(frameOf(hit), rec, rec.crop); rec.crop = { zoom: p.zoom, cx: p.cx, cy: p.cy };
-      updateImagesFor(rec); $('zoom').value = rec.crop.zoom; scheduleSaveImg(rec); scheduleFilm();
+      zoomPhoto(hit, (z) => z * Math.exp(-e.deltaY * 0.0015));
     }, { passive: false });
     // 拖入照片
     let dc = 0;
@@ -2523,6 +2538,7 @@
   /* ================= 启动 ================= */
   async function boot() {
     buildControls();
+    if (farPay() && $('photoTip')) $('photoTip').textContent = '拖动取景 · 双指缩放'; // 手机、平板没有滚轮
     syncers.forEach((f) => f());
     bindViewZoom(); bindCanvas();
     const guestBack = !loggedIn() && !sync.uid && startedHere(); // 没注册、在这台设备上做过：直接回到编辑

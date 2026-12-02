@@ -1552,8 +1552,7 @@
     modal('送一份', `${giftCard(w && w.thumb, name)}
       <p class="tip gift-tip">对方收下的是一份副本，你的这份不受影响。链接 ${r.json.days} 天内有效。</p>
       <input type="text" class="gift-link" id="giftLink" readonly value="${esc(url)}">`,
-      [...(navigator.share ? [['发给…', 'ghost', () => navigator.share({ title: `送你一份台历「${name}」`, url }).catch(() => {})]] : [['完成', 'ghost', closeModal]]),
-        ['复制链接', 'primary', async (e) => {
+      [['复制链接', 'primary', async (e) => {
           const b = e.target;
           try { await navigator.clipboard.writeText(url); b.textContent = '已复制 ✓'; setTimeout(() => { if (!$('modal').hidden) closeModal(); toast('链接已复制，发给对方就行'); }, 700); }
           catch (err) { const i = $('giftLink'); i.focus(); i.select(); toast('长按上面的链接复制'); }

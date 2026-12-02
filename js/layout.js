@@ -33,6 +33,13 @@
   };
 
   const BLEED = 3; // 印刷标准出血
+  const SMALL_PT = 10; // 小于这个字号的文字只用黑墨（K）印
+  /** 同样深浅的纯灰（按人眼亮度），印刷转换后只有 K */
+  function grayOf(hex) {
+    const n = parseInt(hex.slice(1), 16), r = n >> 16 & 255, g = n >> 8 & 255, b = n & 255;
+    const v = Math.round(0.299 * r + 0.587 * g + 0.114 * b).toString(16).padStart(2, '0');
+    return `#${v}${v}${v}`;
+  }
   const RED = '#B0372A';
   const THEMES = {
     xuan: { name: '宣纸', paper: '#F8F4EB', ink: '#2A2623', sub: '#6B635A', faint: '#B3A99C', rule: '#DCD3C5', accent: RED, weekend: '#9A4B3C', term: '#4D7262', tint: '#F1E2D9', place: '#EEE8DC' },
@@ -86,6 +93,9 @@
     const out = [];
     const report = { kind, minPt: {}, violations: [], hiddenSub: 0, shortened: 0, droppedLines: [], texts: [] };
     const noteMin = (role, pt) => { report.minPt[role] = Math.min(report.minPt[role] ?? 99, f2(pt)); };
+    // 小字（10 磅以下）只用黑墨印：主题里的墨色、灰色换成同样深浅的纯灰，印刷时只走 K 一色，不会因套印偏差发虚
+    const neutral = new Set([theme.ink, theme.sub, theme.faint].map((c) => c.toLowerCase()));
+    const inkFor = (fill, size) => (size / PT < SMALL_PT && neutral.has(fill.toLowerCase())) ? grayOf(fill) : fill;
     /**
      * 写出一段文字并登记边界，用于测试中的溢出检查。
      * size 为 mm 字号；anchor：start/middle/end；bounds：不得越出的矩形
@@ -106,7 +116,7 @@
       if (collect) report.texts.push({ str, role: o.role, x: x0, y: top, w, h: bottom - top });
       out.push(`<text x="${f2(x)}" y="${f2(y)}" font-size="${f2(size)}"${anchor !== 'start' ? ` text-anchor="${anchor}"` : ''}`
         + ` font-family='${o.num ? font.num : font.cjk}'${o.weight ? ` font-weight="${o.weight}"` : ''}`
-        + `${ls ? ` letter-spacing="${f2(ls * size)}"` : ''} fill="${o.fill || theme.ink}"${o.opacity ? ` opacity="${o.opacity}"` : ''}>${esc(str)}</text>`);
+        + `${ls ? ` letter-spacing="${f2(ls * size)}"` : ''} fill="${inkFor(o.fill || theme.ink, size)}"${o.opacity ? ` opacity="${o.opacity}"` : ''}>${esc(str)}</text>`);
       return { x0, w, top, bottom };
     }
     const raw = (str) => out.push(str);

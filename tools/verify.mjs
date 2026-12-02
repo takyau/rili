@@ -304,6 +304,22 @@ if (ltProblems.length) fail++;
   }
   console.log(`\n署名检查 ${n} 页，问题 ${bad.length} 处；月历页 ${JSON.stringify(st)}`); for (const p of bad.slice(0, 8)) console.log('   ', p); if (bad.length) fail++; }
 
+/* ---- 小字只用黑墨：10 磅以下的字不得用带色调的主题墨色（会四色套印发虚），须为纯灰 ---- */
+{ let n = 0, small = 0; const bad = []; const PTMM = 25.4 / 72;
+  for (const theme of Object.keys(L.THEMES)) for (const paper of papers) for (const imgPos of ['top', 'left', 'none']) {
+    const th = L.THEMES[theme], tinted = new Set([th.ink, th.sub, th.faint].map((c) => c.toLowerCase()));
+    const s = { ...base, theme, paper, imgPos, year: 2027, mode: 'set' };
+    for (const pg of [...L.pagesFor(s), { kind: 'year' }]) {
+      const svg = L.renderPage(s, pg, { image: fakeImg }).svg; n++;
+      for (const m of svg.matchAll(/<text[^>]*font-size="([\d.]+)"[^>]*fill="(#[0-9a-fA-F]{6})"/g)) {
+        if (+m[1] / PTMM >= 10) continue; small++;
+        const c = m[2].toLowerCase(); const gray = c.slice(1, 3) === c.slice(3, 5) && c.slice(3, 5) === c.slice(5, 7);
+        if (tinted.has(c) && !gray) bad.push(`${th.name}|${L.PAPERS[paper].name}|${imgPos}|${pg.label || pg.kind} ${(+m[1] / PTMM).toFixed(1)} 磅 ${c}`);
+      }
+    }
+  }
+  console.log(`\n小字单黑检查 ${n} 页、小字 ${small} 处，问题 ${bad.length} 处`); for (const p of bad.slice(0, 8)) console.log('   ', p); if (bad.length) fail++; }
+
 // 典型冲突：2027 年 1 月 15 日「初八 · 腊八节」在小台历横版中应为单行
 const r1 = L.renderPage({ ...base, paper: 'deskS', imgPos: 'left', year: 2027 }, { kind: 'month', month: 1 }, {});
 const r2 = L.renderPage({ ...base, paper: 'wallA4', imgPos: 'top', year: 2027 }, { kind: 'month', month: 1 }, {});

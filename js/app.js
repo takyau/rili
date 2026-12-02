@@ -1512,7 +1512,9 @@
     sync.pid = c.json.id; sync.version = c.json.version; sync.dirty = false; gone = false; thumbSig = ''; saveSync();
     pulling = false;
     syncers.forEach((f) => f()); renderAll();
-    if (TPL[0]) await applyTemplate(TPL[0]); // 先给一本好看的样子，再换照片、换尺寸
+    // 新的一份从最常见的横版台历（21×14）开始，先给一本好看的样子，再换照片、换尺寸
+    const t0 = TPL.find((t) => t.s && t.s.paper === 'deskL') || TPL[0];
+    if (t0) await applyTemplate(t0);
     toast('新的一份，从这里开始', 3000);
   }
   async function workAction(act, id) {

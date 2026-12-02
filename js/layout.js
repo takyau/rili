@@ -271,10 +271,17 @@
    * 用正片叠底（multiply）：白底标志在浅色纸上不露白框。
    */
   const LOGO_H = { '小台历': 7, '台历 · A5': 8, 'A4 · 方形': 10, 'A3': 13, '挂历': 18, '大日历': 24 };
-  /** 标志大小：标准 / 大一点（会员和免费都能选）。大一点 = 标志区高 1.35 倍、可用宽度也放宽，版面其余部分自动让位 */
-  const logoBig = (s) => s && s.logoSize === 'large';
-  const logoHOf = (s, tier) => (LOGO_H[tier.name] || 8) * (logoBig(s) ? 1.35 : 1);
-  const logoWOf = (s) => (logoBig(s) ? 0.48 : 0.38);
+  /** 标志大小三档：标准 / 大一点 / 更大（免费、会员都能选）。每档一组系数：
+   *  h = 标志区高度倍数，w = 月历页可用宽度（占日历宽），cw = 封面可用宽度，sw = 底座可用宽度（占纸宽），plate = 底座白衬板高（占二维码边长）。
+   *  版面其余部分（标题、格子、文字）自动让位，verify 检查三档都不压字、不出界。 */
+  const LOGO_SIZES = {
+    std: { h: 1, w: 0.38, cw: 0.6, sw: 0.2, plate: 0.72 },
+    large: { h: 1.35, w: 0.48, cw: 0.72, sw: 0.27, plate: 0.86 },
+    xl: { h: 1.7, w: 0.58, cw: 0.84, sw: 0.34, plate: 1 },
+  };
+  const logoK = (s) => LOGO_SIZES[s && s.logoSize] || LOGO_SIZES.std;
+  const logoHOf = (s, tier) => (LOGO_H[tier.name] || 8) * logoK(s).h;
+  const logoWOf = (s) => logoK(s).w;
   function logoFit(lg, maxH, maxW) {
     if (!lg || !lg.w || !lg.h || maxH <= 0 || maxW <= 0) return null;
     const k = Math.min(maxH / lg.h, maxW / lg.w);
@@ -357,9 +364,9 @@
     }
     // —— 标志（左）：白色衬板高约二维码的 0.72，标志在衬板里留 14% 边 ——
     let left = m;
-    const plateH = Math.min(q * (logoBig(s) ? 0.86 : 0.72), box.h + pad * 0.9);
+    const plateH = Math.min(q * logoK(s).plate, box.h + pad * 0.9);
     const lp = plateH * 0.14;
-    const lb = logo ? logoFit(logo, plateH - 2 * lp, W * (logoBig(s) ? 0.27 : 0.2)) : null;
+    const lb = logo ? logoFit(logo, plateH - 2 * lp, Math.min(W * logoK(s).sw, Math.max(W * LOGO_SIZES.std.sw, (right - m - gap) * 0.3))) : null; // 放大的标志最多占二维码左边空间的三成，公司名称始终够大；标准档不受影响
     if (lb) {
       const pw = lb.w + 2 * lp, py = cy - plateH / 2;
       plate(m, py, pw, plateH, plateH * 0.08);
@@ -1097,7 +1104,7 @@
     const credit = ''; // 封面不印署名（署名在月历页），保持干净
     const cSize = pt(T.legend), cReserve = credit ? cSize * 3 : 0;
     const logoRec = ctx.logo && ctx.logo();
-    let logoBox = logoRec ? logoFit(logoRec, logoHOf(s, tierFor(W, H)) * 1.6, cal.w * (logoBig(s) ? 0.72 : 0.6)) : null;
+    let logoBox = logoRec ? logoFit(logoRec, logoHOf(s, tierFor(W, H)) * 1.6, cal.w * logoK(s).cw) : null;
     let logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
     let t1, stack;
     for (let i = 0; i < 20; i++) {
@@ -1109,7 +1116,7 @@
     }
     if (logoBox && stack + cReserve + logoR > cal.h) { // 实在放不下：标志缩小，太小就不放封面
       const room = cal.h - stack - cReserve - meta * 1.5;
-      logoBox = room >= 4 ? logoFit(logoRec, room, cal.w * (logoBig(s) ? 0.72 : 0.6)) : null;
+      logoBox = room >= 4 ? logoFit(logoRec, room, cal.w * logoK(s).cw) : null;
       logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
       if (!logoBox) B.report.logoDropped = true;
     }

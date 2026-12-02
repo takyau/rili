@@ -85,14 +85,14 @@ for (const paper of papers) for (const orient of ['auto']) for (const imgPos of 
 const LOGOS = { 横长: { w: 1600, h: 400 }, 方形: { w: 800, h: 800 }, 竖长: { w: 500, h: 900 } };
 let logoChecked = 0; const logoProblems = []; const headerDropped = [];
 for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) for (const imgFull of [false, true]) for (const mode of ['set', 'yearOne'])
-  for (const [shape, dim] of Object.entries(LOGOS)) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) for (const logoSize of ['std', 'large']) {
+  for (const [shape, dim] of Object.entries(LOGOS)) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) for (const logoSize of ['std', 'large', 'xl']) {
     const s = { ...base, paper, imgPos, imgFull, mode, year: 2027, headerText, logoSize };
     const lg = () => ({ ...dim, previewUrl: 'x', exportUrl: 'x' });
     const pages = mode === 'yearOne' ? [{ kind: 'year' }] : [{ kind: 'cover' }, ...Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1 }))];
     for (const pg of pages) {
       const r = L.renderPage(s, pg, { image: fakeImg, logo: lg, collect: true });
       logoChecked++;
-      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}|${shape}${headerText ? '+页眉' : ''}${logoSize === 'large' ? '|大标志' : ''}`;
+      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}|${shape}${headerText ? '+页眉' : ''}${logoSize === 'std' ? '' : '|' + logoSize}`;
       if (r.report.violations.length) { logoProblems.push(`${where} 文字越界/过小：${r.report.violations[0].str}`); continue; }
       const g = r.report.logo;
       if (!g) { if (!r.report.logoDropped) logoProblems.push(`${where} 标志没有画出`); continue; }
@@ -164,11 +164,11 @@ for (const paper of papers) for (const mode of ['set', 'yearOne']) {
   }
 }
 // 2) 底座 / 挂板本身：所有纸张 × 内容长短 × 标志 / 二维码 × 颜色
-for (const paper of papers) for (const [cn, c] of Object.entries(STRIPS)) for (const withLogo of [false, true]) for (const withQr of [false, true]) for (const style of ['wine', 'light']) for (const font of ['song', 'hei']) {
-  const s = { ...base, paper, font, year: 2027, strip: { on: true, style, ...c } };
+for (const paper of papers) for (const [cn, c] of Object.entries(STRIPS)) for (const withLogo of ['', 'std', 'large', 'xl']) for (const withQr of [false, true]) for (const style of ['wine', 'light']) for (const font of ['song', 'hei']) {
+  const s = { ...base, paper, font, year: 2027, logoSize: withLogo || 'std', strip: { on: true, style, ...c } };
   const ctx = { collect: true, logo: withLogo ? () => ({ w: 1600, h: 400, previewUrl: 'x' }) : null, qr: withQr ? () => ({ w: 600, h: 600, previewUrl: 'x' }) : null };
   const r = L.renderStripPiece(s, ctx); stChecked++;
-  const pc = r.piece; const where = `${L.PAPERS[paper].name}${pc.name}|${cn}${withLogo ? '+标志' : ''}${withQr ? '+码' : ''}|${style}`;
+  const pc = r.piece; const where = `${L.PAPERS[paper].name}${pc.name}|${cn}${withLogo ? '+标志' + withLogo : ''}${withQr ? '+码' : ''}|${style}`;
   if (r.report.violations.length) { stProblems.push(`${where} 越界/过小：${r.report.violations[0].str}（${r.report.violations[0].role}）`); continue; }
   if (r.report.stripDropped) stInfo['省略' + r.report.stripDropped.join('')] = (stInfo['省略' + r.report.stripDropped.join('')] || 0) + 1;
   if (r.report.stripLayout) stInfo['排法' + r.report.stripLayout] = (stInfo['排法' + r.report.stripLayout] || 0) + 1;

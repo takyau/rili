@@ -22,12 +22,12 @@ fi
 
 for f in js/*.js js/data/*.js sw.js; do node --check "$f" || { echo "$f 有语法错误，已停止发布"; exit 1; }; done
 node tools/verify.mjs > /dev/null || { echo '校验未通过，已停止发布'; exit 1; }
-python3 -m py_compile server/rili_api.py
+python3 -m py_compile server/rili_api.py server/wxpay.py
 REL=$(date +%Y%m%d%H%M%S)
 # 1) 云端保存服务
-rsync -az server/rili_api.py "$HOST:/srv/rili-api/rili_api.py"
+rsync -az server/rili_api.py server/wxpay.py "$HOST:/srv/rili-api/"
 scp -q server/rili.locations.conf "$HOST:/tmp/rili.locations.conf"
-ssh "$HOST" "set -e; chmod 644 /srv/rili-api/rili_api.py
+ssh "$HOST" "set -e; chmod 644 /srv/rili-api/rili_api.py /srv/rili-api/wxpay.py
   if ! cmp -s /tmp/rili.locations.conf /etc/nginx/snippets/rili.locations.conf; then
     cp /etc/nginx/snippets/rili.locations.conf /etc/nginx/snippets/rili.locations.conf.bak-$REL 2>/dev/null || true
     cp /tmp/rili.locations.conf /etc/nginx/snippets/rili.locations.conf

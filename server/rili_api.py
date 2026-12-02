@@ -16,6 +16,9 @@
 会员：/var/lib/rili/members.json，{"<账号编号>": {"plan": "pro", "until": "2027-12-31", "note": "备注"}}；
       用 tools/member.sh 增删。到期日当天仍有效。前端用 GET /api/plan 查询（只查自己的）。
 注销：账号服务删除账号时调用本机 /internal/purge，日历数据一并删除（这个地址 nginx 不转发，外网访问不到）。
+会员支付：微信支付电脑扫码付（server/wxpay.py），和 UBAI Chat 共用商户号。密钥 /etc/rili/wechatpay.json（权限 600）；
+      没有这个文件时，网页照旧显示「联系 UBAI 开通」。订单 /var/lib/rili/orders/<订单号>.json，流水 orders/log.txt。
+      付款成功（微信通知或页面查单，谁先到算谁，只开通一次）→ members.json 里该账号到期日顺延一年。
 """
 import argparse
 import hashlib
@@ -37,6 +40,11 @@ ORIGINS = {o.strip() for o in os.environ.get('RILI_ORIGINS', 'https://theubai.cn
 MAX_IMG = 25 * 1024 * 1024          # 单张照片上限
 MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限
 MAX_JSON = 256 * 1024               # 设计数据上限
+PRICE_FEN = int(os.environ.get('RILI_PRICE_FEN', '9900'))      # 会员价：分（99 元 / 年）
+PAY_FILE = os.environ.get('RILI_WECHATPAY_FILE', '/etc/rili/wechatpay.json')
+PAY_NOTIFY = os.environ.get('RILI_PAY_NOTIFY', 'https://theubai.cn/rili/api/pay/notify')
+PAY_API = os.environ.get('RILI_WECHATPAY_API', 'https://api.mch.weixin.qq.com')
+ORDER_RE = re.compile(r'^RL\d{14}[0-9a-f]{8}$')
 MAX_PROJECTS = 60                   # 每个账号最多存多少份作品（不算回收站）
 TRASH_DAYS = 30                     # 回收站保留天数
 MAX_THUMB = 80 * 1024               # 作品缩略图（JPEG data URL）上限
@@ -91,6 +99,101 @@ def plan_of(base, uid):
     if m.get('plan') in ('pro',) and re.match(r'^\d{4}-\d{2}-\d{2}$', until) and until >= time.strftime('%Y-%m-%d', time.localtime()):
         return {'plan': m['plan'], 'until': until}
     return {'plan': 'free', 'until': None}
+
+
+# ---------------------------------------------------------------- 会员支付
+_pay = {'mtime': None, 'obj': None}
+_pay_lock = threading.Lock()
+
+
+def pay_of(base):
+    """微信支付：密钥文件在就开，文件改了自动重读；没有文件 = 没开通在线支付"""
+    try:
+        mt = os.path.getmtime(PAY_FILE)
+    except OSError:
+        _pay['mtime'], _pay['obj'] = None, None
+        return None
+    if mt != _pay['mtime']:
+        try:
+            import wxpay
+            _pay['obj'] = wxpay.WxPay(PAY_FILE, os.path.join(base, 'pay-keys'), PAY_API)
+        except Exception as e:  # noqa: BLE001
+            print('[微信支付未启用] %r' % e, flush=True)
+            _pay['obj'] = None
+        _pay['mtime'] = mt
+    return _pay['obj']
+
+
+def _odir(base):
+    d = os.path.join(base, 'orders')
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def _order_path(base, no):
+    if not ORDER_RE.match(no or ''):
+        raise ApiError(404, '订单不存在')
+    return os.path.join(_odir(base), no + '.json')
+
+
+def _read_order(base, no):
+    try:
+        with open(_order_path(base, no), encoding='utf-8') as f:
+            return json.load(f)
+    except FileNotFoundError:
+        raise ApiError(404, '订单不存在')
+
+
+def _write_json(path, obj, mode=0o640):
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path))
+    with os.fdopen(fd, 'w', encoding='utf-8') as f:
+        json.dump(obj, f, ensure_ascii=False, indent=1)
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def _plus_year(d):
+    try:
+        return d.replace(year=d.year + 1)
+    except ValueError:  # 2 月 29 日
+        return d.replace(year=d.year + 1, day=28)
+
+
+def fulfil(base, no, txn, total, via):
+    """付款成功：只开通一次（订单已是 paid 就直接返回）；到期日从「今天」或「还没到期的到期日」往后顺延一年"""
+    import datetime
+    with _pay_lock:
+        o = _read_order(base, no)
+        if o.get('status') == 'paid':
+            return o
+        if int(total) != int(o['total']):
+            print('[支付金额不符] %s 应付 %s 实付 %s' % (no, o['total'], total), flush=True)
+            raise ApiError(400, '金额不对')
+        path = os.path.join(base, 'members.json')
+        try:
+            with open(path, encoding='utf-8') as f:
+                members = json.load(f) or {}
+        except FileNotFoundError:
+            members = {}
+        key = str(int(o['uid']))
+        cur = members.get(key) or {}
+        today = datetime.date.today()
+        start = today
+        try:
+            u = datetime.date.fromisoformat(cur.get('until') or '')
+            if cur.get('plan') == 'pro' and u >= today:
+                start = u
+        except ValueError:
+            pass
+        until = _plus_year(start).isoformat()
+        members[key] = {'plan': 'pro', 'until': until, 'note': cur.get('note') or '微信支付', 'set': today.isoformat(), 'order': no}
+        _write_json(path, members)
+        o.update(status='paid', paid=now(), txn=txn, via=via, until=until)
+        _write_json(_order_path(base, no), o)
+        with open(os.path.join(_odir(base), 'log.txt'), 'a', encoding='utf-8') as f:
+            f.write('%s\t%s\t账号 %s\t%.2f 元\t到期 %s\t%s\t%s\n' % (time.strftime('%Y-%m-%d %H:%M:%S'), no, key, int(total) / 100, until, txn, via))
+        print('[会员开通] 账号 %s 订单 %s 到期 %s（%s）' % (key, no, until, via), flush=True)
+        return o
 
 
 # ---------------------------------------------------------------- 存储
@@ -544,6 +647,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {'ok': True})
             if not p.startswith('/api/'):
                 raise ApiError(404, 'not found')
+            if p == '/api/pay/notify' and m == 'POST':  # 微信支付通知：不用登录，靠签名认人
+                return self._pay_notify()
             gm = re.match(r'^/api/gift/([A-Za-z0-9_-]{12})$', p)
             if gm and m == 'GET':  # 不用登录也能看：送的是什么、谁送的（拿到链接的人才看得到）
                 limit('gift:%s' % self._ip(), 120, 600)
@@ -556,7 +661,7 @@ class Handler(BaseHTTPRequestHandler):
             uid = self._user()
             limit('%s:%s' % (uid, m), 600, 600)
             if p == '/api/plan' and m == 'GET':
-                return self._send(200, dict(plan_of(S.base, uid), uid=uid))
+                return self._send(200, dict(plan_of(S.base, uid), uid=uid, pay={'on': pay_of(S.base) is not None, 'price': PRICE_FEN}))
             q = {k: v[0] for k, v in parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').items()}
             if p == '/api/projects' and m == 'GET':
                 live, trash = S.listing(uid)
@@ -591,6 +696,11 @@ class Handler(BaseHTTPRequestHandler):
                 name = clean_name(json.loads(self._read(4096) or b'{}').get('name'))
                 pr = S.update(uid, pid or '', lambda x: x.__setitem__('name', name))
                 return self._send(200, S.summary(pid, pr))
+            if p == '/api/pay/order' and m == 'POST':  # 开通会员：下单，拿到付款二维码内容
+                return self._pay_order(uid)
+            om = re.match(r'^/api/pay/order/(RL\d{14}[0-9a-f]{8})$', p)
+            if om and m == 'GET':  # 页面每隔两秒问一次：付了没有（顺便向微信查单，通知没到也能开通）
+                return self._pay_status(uid, om.group(1))
             if p == '/api/gift' and m == 'POST':  # 送一份：给这份作品拍一张快照，生成链接
                 limit('giftnew:%s' % uid, 60, 3600)
                 body = json.loads(self._read(4096) or b'{}')
@@ -633,6 +743,66 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             print('[错误] %r' % e, flush=True)
             return self._send(500, {'error': '服务器出错了，请稍后再试'})
+
+    # ------------------------------------------------ 会员支付
+    def _pay_order(self, uid):
+        S = self.store
+        pay = pay_of(S.base)
+        if not pay:
+            raise ApiError(503, '在线支付还没开通')
+        limit('pay:%s' % uid, 30, 3600)
+        # 两小时内没付的单接着用（二维码还有效），免得每次打开都新建
+        d = _odir(S.base)
+        for e in sorted(os.scandir(d), key=lambda x: -x.stat().st_mtime)[:200]:
+            if not e.name.endswith('.json'):
+                continue
+            o = Store._read(e.path)
+            if o and o.get('uid') == uid and o.get('status') == 'pending' and o.get('total') == PRICE_FEN and o.get('expire', 0) > now() + 600:
+                return self._send(200, {'no': o['no'], 'code_url': o['code_url'], 'total': o['total']})
+        no = 'RL' + time.strftime('%Y%m%d%H%M%S') + secrets.token_hex(4)
+        expire = now() + 7200
+        try:
+            url = pay.native(no, PRICE_FEN, '日历工房会员 · 1 年', PAY_NOTIFY, expire)
+        except Exception as e:  # noqa: BLE001
+            print('[下单失败] %r' % e, flush=True)
+            raise ApiError(502, '微信支付暂时连不上，请稍后再试')
+        _write_json(_order_path(S.base, no), {'no': no, 'uid': uid, 'total': PRICE_FEN, 'status': 'pending', 'created': now(), 'expire': expire, 'code_url': url})
+        return self._send(200, {'no': no, 'code_url': url, 'total': PRICE_FEN})
+
+    def _pay_status(self, uid, no):
+        S = self.store
+        o = _read_order(S.base, no)
+        if o.get('uid') != uid:
+            raise ApiError(404, '订单不存在')
+        if o.get('status') != 'paid' and now() - o.get('created', 0) > 4 and now() - o.get('checked', 0) >= 4:
+            pay = pay_of(S.base)
+            if pay:
+                try:
+                    r = pay.query(no)
+                    if r:
+                        o = fulfil(S.base, no, r['transaction_id'], r['total'], '查单')
+                    else:
+                        o['checked'] = now()
+                        _write_json(_order_path(S.base, no), o)
+                except ApiError:
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    print('[查单失败] %s %r' % (no, e), flush=True)
+        return self._send(200, {'status': o.get('status'), 'until': o.get('until')})
+
+    def _pay_notify(self):
+        S = self.store
+        pay = pay_of(S.base)
+        raw = self._read(65536)
+        try:
+            if not pay:
+                raise ApiError(503, '在线支付还没开通')
+            r = pay.notice(raw, self.headers)
+            fulfil(S.base, r['out_trade_no'], r['transaction_id'], r['total'], '通知')
+        except Exception as e:  # noqa: BLE001  失败就回非 200，微信会过一会儿再发
+            print('[支付通知未处理] %r' % e, flush=True)
+            return self._send(500, {'code': 'FAIL', 'message': '处理失败'})
+        return self._send(200, {'code': 'SUCCESS', 'message': '成功'})
 
     def do_GET(self):
         self._dispatch('GET')

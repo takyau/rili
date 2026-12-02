@@ -1421,3 +1421,22 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .sizes .size { min-height: 46px; padding-top: 5px; padding-bottom: 5px; }
 .size-group { margin: 4px 0 0; }
 .size-group:first-child { margin-top: 0; }
+
+/* 开通会员：价格 · 一句话 · 二维码；到账后盖「会员」印 */
+.modal-card:has(.pay-card) { max-width: 400px; text-align: center; }
+.modal-card:has(.pay-card) h3 { text-align: center; letter-spacing: .3em; }
+.modal-card:has(.pay-card) .modal-actions { justify-content: center; margin-top: 6px; }
+.pay-card { display: flex; flex-direction: column; align-items: center; }
+.pay-price { display: flex; align-items: baseline; gap: 6px; color: var(--wine-1); }
+.pay-price b { font-family: var(--serif); font-size: 46px; font-weight: 600; line-height: 1; letter-spacing: .02em; }
+.pay-price span { font-size: 17px; color: var(--sub); letter-spacing: .1em; }
+.pay-perk { margin: 10px 0 18px; color: var(--sub); }
+.pay-qr { position: relative; width: 196px; height: 196px; padding: 14px; background: #fff; border-radius: 12px; box-shadow: 0 0 0 1px rgba(201,149,74,.35), 0 12px 28px rgba(74,13,26,.10); display: grid; place-items: center; }
+.pay-qr svg { width: 100%; height: 100%; display: block; animation: coverIn .5s cubic-bezier(.2,.8,.2,1); }
+.pay-qr svg path, .pay-qr svg rect[fill="black"] { fill: #2a1a1d; }
+.pay-qr.off { opacity: .4; }
+.pay-wait { width: 100%; height: 100%; border-radius: 6px; background: linear-gradient(100deg, #f1ece3 30%, #faf6ef 50%, #f1ece3 70%) 0 0 / 250% 100%; animation: sweep 1.4s linear infinite; }
+.pay-qr.done svg { opacity: .12; filter: blur(2px); transition: opacity .5s, filter .5s; }
+.pay-seal { right: auto; bottom: auto; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; font-size: 25px; letter-spacing: .02em; animation: stamp .55s cubic-bezier(.3,1.5,.5,1) .15s both; }
+.pay-tip { margin: 16px 0 0; color: var(--sub); }
+.pay-tip.ok { color: var(--wine-1); font-weight: 600; letter-spacing: .06em; animation: coverIn .5s cubic-bezier(.2,.8,.2,1); }

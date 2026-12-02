@@ -238,7 +238,7 @@
     // 出品署名：免费用户点「不印 / 换成我的」弹出会员说明，不改设置
     $('creditMode').addEventListener('click', (e) => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.v !== 'ubai' && !isPro()) return proDialog();
+      if (b.dataset.v !== 'ubai' && !isPro()) return proDialog(b.dataset.v);
       state.credit = { ...state.credit, mode: b.dataset.v }; onChange('credit');
       if (b.dataset.v === 'own') setTimeout(() => $('creditText').focus(), 50);
     });
@@ -1695,16 +1695,67 @@
   const isPro = () => loggedIn() && PLAN.plan === 'pro';
   async function loadPlan() {
     if (!loggedIn()) { PLAN = { plan: 'free', until: null, uid: null }; syncers.forEach((f) => f()); renderAll(); return; }
-    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid }; syncers.forEach((f) => f()); renderAll(); } } catch (e) { /* 网络不通：按免费处理 */ }
+    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid, pay: r.json.pay || null }; syncers.forEach((f) => f()); renderAll(); } } catch (e) { /* 网络不通：按免费处理 */ }
   }
   /** 渲染用的署名：会员按设置；免费用户一律印 UBAI 署名 */
   function creditCtx() {
     if (!isPro() || state.credit.mode === 'ubai') return {};
     return { credit: state.credit.mode === 'own' ? state.credit.text.trim() : '' };
   }
-  function proDialog() {
+  /** 免费用户点「不印 / 我的署名」：开通会员。want = 付完款直接切到用户刚才点的那一项 */
+  function proDialog(want) {
     if (!loggedIn()) return modal('去掉署名是会员功能', '<p>先登录 UBAI 前线部署账号，再开通会员。</p>', [['以后再说', 'ghost', closeModal], ['登录', 'primary', () => { closeModal(); openAuth('login'); }]]);
+    if (PLAN.pay && PLAN.pay.on) return payDialog(want);
     modal('去掉署名是会员功能', `<p>开通会员后，月历页上可以<b>不印署名</b>，或换成<b>你自己的署名</b>（如「某某印务 出品」）。</p><p>开通请联系 UBAI，并告诉我们你的账号编号：<b class="acct-no">${PLAN.uid || '（正在查询）'}</b></p>`, [['知道了', 'primary', closeModal]]);
+  }
+  /* ---------- 会员：微信扫码付（电脑上扫；手机上截图后用微信扫一扫识别相册） ---------- */
+  let qrLib = null;
+  const loadQr = () => qrLib || (qrLib = new Promise((res, rej) => {
+    const v = ((document.querySelector('script[src*="js/app.js"]') || {}).src || '').match(/v=(\d+)/);
+    const sc = document.createElement('script'); sc.src = 'js/vendor/qrcode.js' + (v ? '?v=' + v[1] : '');
+    sc.onload = () => res(window.qrcode); sc.onerror = () => { qrLib = null; rej(new Error('二维码没加载出来')); }; document.head.append(sc);
+  }));
+  const yuan = (fen) => (fen % 100 ? (fen / 100).toFixed(2) : String(fen / 100));
+  const cnDate = (d) => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y} 年 ${m} 月 ${dd} 日` : ''; };
+  async function payDialog(want) {
+    const price = PLAN.pay.price;
+    modal('开通会员', `<div class="pay-card">
+        <div class="pay-price"><b>${yuan(price)}</b><span>元 / 年</span></div>
+        <p class="pay-perk">月历页不印署名，或换成你自己的</p>
+        <div class="pay-qr" id="payQr"><i class="pay-wait" aria-hidden="true"></i></div>
+        <p class="pay-tip" id="payTip">${mobileUI() ? '截图后，用微信「扫一扫」从相册识别' : '微信扫一扫，付款后自动开通'}</p>
+      </div>`, [['以后再说', 'ghost', closeModal]]);
+    const box = $('payQr'), tip = $('payTip');
+    let r;
+    try { r = await api('POST', 'pay/order'); } catch (e) { r = { status: 0, json: null }; }
+    if (r.status !== 200 || !r.json || !r.json.code_url) { tip.textContent = (r.json && r.json.error) || '暂时连不上微信支付，请稍后再试'; box.classList.add('off'); return; }
+    const no = r.json.no; box.dataset.no = no;
+    try {
+      const q = (await loadQr())(0, 'M'); q.addData(r.json.code_url); q.make();
+      box.innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true, alt: '微信支付二维码' });
+    } catch (e) { tip.textContent = '二维码没加载出来，请刷新页面再试'; return; }
+    // 每两秒问一次付了没有；对话框关了、换了内容就停
+    const alive = () => !$('modal').hidden && $('payQr') && $('payQr').dataset.no === no;
+    for (let i = 0; i < 3600 && alive(); i++) {
+      await sleep(2000); if (!alive()) return;
+      let st = null; try { st = await api('GET', `pay/order/${no}`); } catch (e) { continue; }
+      if (st.status === 200 && st.json && st.json.status === 'paid') return paidCeremony(st.json.until, want);
+    }
+  }
+  /** 到账：二维码淡去，盖一枚「会员」印，写上到期日；然后把用户刚才点的选项切过去 */
+  async function paidCeremony(until, want) {
+    const box = $('payQr'); if (!box) return;
+    box.classList.add('done');
+    const seal = document.createElement('i'); seal.className = 'gift-seal pay-seal'; seal.textContent = '会员'; box.append(seal);
+    const tip = $('payTip'); tip.classList.add('ok'); tip.textContent = `已开通 · 到 ${cnDate(until)}`;
+    const acts = $('modalActions'); if (acts) acts.style.visibility = 'hidden';
+    await loadPlan();
+    if (want && want !== 'ubai' && isPro()) { state.credit = { ...state.credit, mode: want }; onChange('credit'); syncers.forEach((f) => f()); }
+    const wb = $('whoBtn'); if (wb) { wb.classList.remove('got'); void wb.offsetWidth; wb.classList.add('got'); setTimeout(() => wb.classList.remove('got'), 1300); }
+    await sleep(2400);
+    if (acts) acts.style.visibility = '';
+    if ($('payQr') && $('payQr').classList.contains('done')) closeModal();
+    if (want === 'own') setTimeout(() => { const t = $('creditText'); if (t) t.focus(); }, 300);
   }
   function renderAcct() {
     const el = $('acct'); if (!el) return;

@@ -1453,13 +1453,41 @@
         <small>正在编辑</small>
         <b class="w-name"${syncUid && sync.pid ? ' role="button" tabindex="0" title="点一下改名"' : ''}>${esc(syncUid ? curTitle() : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
         <span>${esc(P.name)} · ${ps.length} 页</span>
-        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button class="btn small" type="button" data-wact="gift">送一份</button><button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
+        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button class="btn small${giftKnown() ? '' : ' is-new'}" type="button" data-wact="gift">送一份</button><button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
       </div>`;
     try {
       const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
+  }
+  /* 「送一份」很多人不知道：第一次导出完成、点「好的」之后，从头像那里落下一张小卡片，演示一遍「复制一份、送到对方手里」。
+   * 只出现一次；用过送一份就再也不提示。手机上从底部升起。 */
+  const KNOWS_GIFT = 'rili.knows.gift';
+  function giftKnown(set) {
+    try { if (set) localStorage.setItem(KNOWS_GIFT, '1'); return !!localStorage.getItem(KNOWS_GIFT); } catch (e) { return true; }
+  }
+  function giftTip() {
+    if (!syncUid || !sync.pid || giftKnown() || $('giftTip')) return;
+    giftKnown(true);
+    setTimeout(() => {
+      if (!$('modal').hidden) return;
+      const el = document.createElement('div');
+      el.className = 'gift-tip-card'; el.id = 'giftTip'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', '送一份');
+      el.innerHTML = `<div class="gt-stage" aria-hidden="true">
+          <i class="gt-cal gt-a"><em></em></i><i class="gt-cal gt-b"><em></em></i>
+          <i class="gt-trail"></i><i class="gt-to">接</i>
+        </div>
+        <b class="gt-title">送一份，接着改</b>
+        <p class="gt-line">同事收下的是副本，你这份不动</p>
+        <div class="gt-acts"><button type="button" class="btn ghost small" data-v="no">知道了</button><button type="button" class="btn primary small" data-v="go">试试</button></div>`;
+      document.body.append(el);
+      const wb = $('whoBtn');
+      if (wb && !mobileUI()) { const r = wb.getBoundingClientRect(); el.style.top = Math.round(r.bottom + 14) + 'px'; el.style.right = Math.max(12, Math.round(innerWidth - r.right)) + 'px'; el.style.setProperty('--tip-x', Math.round(r.width / 2) + 'px'); }
+      requestAnimationFrame(() => el.classList.add('in'));
+      const bye = () => { el.classList.remove('in'); el.classList.add('out'); setTimeout(() => el.remove(), 380); };
+      el.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; bye(); if (b.dataset.v === 'go') setTimeout(() => giftOut(sync.pid), 200); };
+    }, 700);
   }
   /** 我的作品：一排封面，左右滑动；第一张是「新建」。字只有作品名 */
   async function renderWorks(fetchList = true) {
@@ -1540,6 +1568,7 @@
   const setPendingGift = (j) => { try { if (j) localStorage.setItem(GIFT_KEY, JSON.stringify({ ...j, at: Date.now() })); else localStorage.removeItem(GIFT_KEY); } catch (e) { /* ignore */ } };
   const giftCard = (thumb, name, sub) => `<div class="gift-card"><span class="gift-cover">${thumb ? `<img src="${thumb}" alt="">` : ''}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
   async function giftOut(id) {
+    giftKnown(true);
     if (id === sync.pid && !await flush()) return;
     const w = works && works.projects.find((x) => x.id === id);
     const name = id === sync.pid ? curTitle() : workTitle(w || {});
@@ -2368,7 +2397,7 @@
       else X.download(await X.makeZip(files), `${workName()}_电子版.zip`);
       const mb = files.reduce((a, f) => a + f.data.size, 0) / 1048576;
       setP(1, `完成：${files.length} 张，每张 ${pxW}×${pagePxH + piecePxH} 像素，共 ${mb.toFixed(1)} MB。`);
-      $('modalActions').replaceChildren(Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: closeModal }));
+      $('modalActions').replaceChildren(Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: () => { closeModal(); giftTip(); } }));
     } catch (err) {
       console.error(err); setP(0, '导出失败：' + (err.message || err) + '。可尝试选「标准」清晰度，或用电脑上的 Chrome / Edge。');
     } finally { busy = false; }
@@ -2485,7 +2514,7 @@
       $('pressMsg').insertAdjacentHTML('afterend', crossCards());
       $('modalActions').replaceChildren(
         Object.assign(document.createElement('button'), { className: 'btn ghost', textContent: '推荐给朋友', onclick: shareSite }),
-        Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: closeModal }));
+        Object.assign(document.createElement('button'), { className: 'btn primary', textContent: '好的', onclick: () => { closeModal(); giftTip(); } }));
     } catch (err) {
       console.error(err); setP(0, '生成失败：' + (err.message || err) + '。可尝试关闭其他标签页后重试，或使用电脑上的 Chrome / Edge。');
     } finally { busy = false; }

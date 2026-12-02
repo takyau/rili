@@ -1492,3 +1492,36 @@ button.pro-tag.on { cursor: default; }
 .is-far .pay-tip { margin-top: 12px; line-height: 1.7; }
 .pay-qr.done .far-beam { animation: none; opacity: 0; }
 @media (prefers-reduced-motion: reduce) { .far-beam { animation: none; } }
+/* 「送一份」第一次提示：头像下方落下一张酒红小卡，演示「复制一份 → 送到同事手里」；只出现一次 */
+.gift-tip-card { position: fixed; z-index: 88; top: 76px; right: 16px; width: 300px; padding: 18px 20px 16px; border-radius: 16px; color: #f6e7c8;
+  background: linear-gradient(160deg, #7b1a2c, #5e1222 60%, #4a0d1a); box-shadow: 0 0 0 1px rgba(241,210,155,.28), 0 18px 44px rgba(40,5,12,.38);
+  opacity: 0; transform: translateY(-10px) scale(.97); transform-origin: calc(100% - var(--tip-x, 30px)) 0; transition: opacity .35s ease, transform .45s cubic-bezier(.2,.9,.25,1.15); }
+.gift-tip-card::before { content: ''; position: absolute; top: -7px; right: calc(var(--tip-x, 30px) - 7px); width: 14px; height: 14px; background: #7b1a2c; transform: rotate(45deg); border-radius: 3px 0 0 0; box-shadow: -1px -1px 0 rgba(241,210,155,.28); }
+.gift-tip-card.in { opacity: 1; transform: none; }
+.gift-tip-card.out { opacity: 0; transform: translateY(-6px) scale(.98); transition-duration: .3s; }
+.gt-stage { position: relative; height: 70px; margin: 2px 0 12px; }
+.gt-cal { position: absolute; left: 22px; top: 16px; width: 46px; height: 34px; border-radius: 4px; background: #fbf7f0; box-shadow: 0 4px 10px rgba(20,2,6,.35); overflow: hidden; }
+.gt-cal::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 9px; background: linear-gradient(100deg, #f6dfae, #e2b56a 60%, #c9954a); }
+.gt-cal em { position: absolute; left: 7px; right: 7px; top: 15px; height: 12px; background: radial-gradient(circle, #7b1a2c 1.2px, transparent 1.6px) 0 0 / 6px 6px; opacity: .55; }
+.gt-b { animation: gtFly 3.2s cubic-bezier(.55,0,.25,1) .5s 2 both; }
+.gt-trail { position: absolute; left: 72px; right: 66px; top: 33px; height: 0; border-top: 2px dotted rgba(241,210,155,.65); transform-origin: left; transform: scaleX(0); animation: gtTrail 3.2s ease .5s 2 both; }
+.gt-to { position: absolute; right: 22px; top: 13px; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 600 17px/1 var(--serif); font-style: normal; color: #4a0d1a; background: linear-gradient(100deg, #f6dfae, #e2b56a 60%, #c9954a); box-shadow: 0 0 0 3px rgba(241,210,155,.2); animation: gtGot 3.2s ease .5s 2 both; }
+@keyframes gtFly { 0%, 14% { transform: none; } 58% { transform: translate(150px, -12px) rotate(-8deg) scale(.82); } 70%, 86% { transform: translate(166px, -2px) rotate(0) scale(.62); opacity: 1; } 100% { transform: translate(166px, -2px) scale(.5); opacity: 0; } }
+@keyframes gtTrail { 0%, 12% { transform: scaleX(0); opacity: 1; } 58% { transform: scaleX(1); opacity: 1; } 100% { transform: scaleX(1); opacity: 0; } }
+@keyframes gtGot { 0%, 64% { transform: none; box-shadow: 0 0 0 3px rgba(241,210,155,.2); } 74% { transform: scale(1.14); box-shadow: 0 0 0 9px rgba(241,210,155,.16); } 86%, 100% { transform: none; box-shadow: 0 0 0 3px rgba(241,210,155,.2); } }
+.gt-title { display: block; font: 600 21px/1.35 var(--serif); letter-spacing: .1em; color: #f6dfae; }
+.gt-line { margin: 6px 0 16px; font-size: 17px; line-height: 1.6; color: rgba(246,231,200,.82); }
+.gt-acts { display: flex; justify-content: flex-end; gap: 10px; }
+.gift-tip-card .btn.ghost { color: #f6e7c8; border-color: rgba(241,210,155,.35); background: transparent; }
+.gift-tip-card .btn.primary { background: var(--gold-grad); color: #4a0d1a; border-color: transparent; font-weight: 600; }
+@media (max-width: 900px) {
+  .gift-tip-card { top: auto !important; right: 16px !important; left: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: auto; transform: translateY(16px); transform-origin: 50% 100%; }
+  .gift-tip-card::before { display: none; }
+  .gift-tip-card .gt-stage { max-width: 300px; margin-left: auto; margin-right: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .gt-b, .gt-trail, .gt-to { animation: none; } .gt-trail { transform: none; } }
+/* 抽屉里「送一份」：没用过之前，一道金光每隔几秒扫过一次 */
+.d-cal-acts .btn.is-new { position: relative; overflow: hidden; border-color: rgba(201,149,74,.7); }
+.d-cal-acts .btn.is-new::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(246,223,174,.55) 50%, transparent 70%) -120% 0 / 220% 100% no-repeat; animation: gtSheen 4.5s ease-in-out 1s infinite; pointer-events: none; }
+@keyframes gtSheen { 0%, 60% { background-position: -120% 0; } 85%, 100% { background-position: 220% 0; } }
+@media (prefers-reduced-motion: reduce) { .d-cal-acts .btn.is-new::after { animation: none; } }

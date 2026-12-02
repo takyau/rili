@@ -124,6 +124,50 @@
     }
     return { key, blob, name, w, h, url, previewUrl, exportUrl: null, crop: crop || { zoom: 1, cx: 0.5, cy: 0.5 } };
   }
+  /**
+   * 企业标志上传时自动整理：很多标志图四周留了大片空白（还常带一点灰、蓝底色），
+   * 放进只有几毫米高的标志区后，真正的字只剩一两毫米，印出来又小又糊。
+   * 这里找出四角的底色：底色是均匀的浅色 → 裁掉四周空白（留一点边），并把底色调成纯白（正片叠底后和纸色融为一体）。
+   * 底色不均匀或是深色（照片、深色底标志）→ 原样不动。输出 PNG（无损）。
+   */
+  async function trimLogo(file) {
+    try {
+      const url = URL.createObjectURL(file);
+      const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+      URL.revokeObjectURL(url);
+      const k = Math.min(1, 4000 / Math.max(im.naturalWidth, im.naturalHeight));
+      const W = Math.round(im.naturalWidth * k), H = Math.round(im.naturalHeight * k);
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, W, H);
+      const d = g.getImageData(0, 0, W, H).data;
+      const px = (x, y) => { const i = (y * W + x) * 4; return [d[i], d[i + 1], d[i + 2], d[i + 3]]; };
+      const s = Math.max(2, Math.round(Math.min(W, H) * 0.02));
+      const corners = [];
+      for (const [cx, cy] of [[0, 0], [W - s, 0], [0, H - s], [W - s, H - s]]) for (let y = cy; y < cy + s; y++) for (let x = cx; x < cx + s; x++) corners.push(px(x, y));
+      const transparent = corners.every((c) => c[3] < 16);
+      const bg = [0, 1, 2].map((ch) => corners.map((c) => c[ch]).sort((a, b) => a - b)[corners.length >> 1]);
+      const even = corners.every((c) => c[3] < 16 || Math.max(...[0, 1, 2].map((ch) => Math.abs(c[ch] - bg[ch]))) <= 14);
+      if (!transparent && (!even || Math.min(...bg) < 205)) return file; // 照片或深色底：不动
+      const differs = (i) => transparent ? d[i + 3] > 24 : (d[i + 3] > 24 && Math.max(Math.abs(d[i] - bg[0]), Math.abs(d[i + 1] - bg[1]), Math.abs(d[i + 2] - bg[2])) > 26);
+      let x0 = W, y0 = H, x1 = -1, y1 = -1;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (differs((y * W + x) * 4)) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 < 0) return file;
+      const pad = Math.round(Math.max(x1 - x0, y1 - y0) * 0.03);
+      x0 = Math.max(0, x0 - pad); y0 = Math.max(0, y0 - pad); x1 = Math.min(W - 1, x1 + pad); y1 = Math.min(H - 1, y1 + pad);
+      const cw = x1 - x0 + 1, ch = y1 - y0 + 1;
+      if (cw > W * 0.97 && ch > H * 0.97 && (transparent || Math.min(...bg) >= 250)) return file; // 本来就很紧、很白：不动
+      const out = document.createElement('canvas'); out.width = cw; out.height = ch;
+      const og = out.getContext('2d'); const od = g.getImageData(x0, y0, cw, ch);
+      if (!transparent) { // 底色 → 纯白：每个通道按底色拉到 255（只提亮，不改深色部分的色相）
+        const v = od.data;
+        for (let i = 0; i < v.length; i += 4) for (let c = 0; c < 3; c++) v[i + c] = Math.min(255, Math.round(v[i + c] * 255 / Math.max(1, bg[c])));
+      }
+      og.putImageData(od, 0, 0); cv.width = cv.height = 0;
+      const blob = await new Promise((res) => out.toBlob(res, 'image/png'));
+      out.width = out.height = 0;
+      return blob || file;
+    } catch (e) { return file; }
+  }
   function dropRecord(key) {
     const r = images[key]; if (!r) return;
     if (!Object.values(images).some((o) => o !== r && o.url === r.url)) { URL.revokeObjectURL(r.url); if (r.previewUrl !== r.url) URL.revokeObjectURL(r.previewUrl); }
@@ -331,7 +375,8 @@
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
       if (!/^image\/(jpeg|png|webp)$/.test(f.type)) { toast('标志请用 PNG、JPG 或 WebP 图片'); return; }
       try {
-        const rec = await makeRecord('logo', f, f.name); rec.origin = { kind: 'upload', type: f.type };
+        const clean = await trimLogo(f);
+        const rec = await makeRecord('logo', clean, f.name); rec.origin = { kind: 'upload', type: clean.type };
         if (images.logo) dropRecord('logo');
         images.logo = rec; DB.put(rec); syncLogo(); renderAll();
         toast(rec.w < 400 ? '已放上标志。这张图片偏小，印出来可能发虚，最好换一张更大的' : '已放上标志，每一页都会显示');

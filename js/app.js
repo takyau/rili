@@ -1529,6 +1529,7 @@
     const A = ACC(); const u = ME || {};
     const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
     const P = L.PAPERS[state.paper]; const ps = pages(); const n = photoKeys().filter((k) => k !== 'all').length;
+    const curWork = works && works.projects.find((w) => w.id === sync.pid);
     const since = u.since ? u.since.replace(/-/g, '.') + ' 加入' : '';
     $('dBody').innerHTML = `
       <header class="d-hero">
@@ -1539,10 +1540,10 @@
       <section class="d-cal">
         <div class="d-thumb" id="dThumb"></div>
         <div class="d-cal-info">
-          <small>我的台历</small>
-          <b>${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'}</b>
+          <small id="dWorksN">正在编辑</small>
+          <b>${esc(curWork ? workTitle(curWork) : `${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'}`)}</b>
           <span>${esc(P.name)} · ${ps.length} 页${n ? ` · ${n} 张配图` : ''}</span>
-          <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button><button class="btn small" type="button" data-act="tpl">换个模板</button></div>
+          <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button><button class="btn small" type="button" data-act="works">我的作品</button></div>
         </div>
       </section>
       <p class="d-sec">账号</p>
@@ -1580,6 +1581,8 @@
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
+    const showWorks = () => { const el = $('dWorksN'); if (el && works) el.textContent = `正在编辑 · 共 ${works.projects.length} 份作品`; };
+    showWorks(); if (syncUid) loadWorks().then(showWorks).catch(() => {});
     const showProj = (c) => { if (c > 0) { $('dProj').hidden = false; $('dProjN').textContent = `${c} 个`; } };
     if (projectsTotal !== null) showProj(projectsTotal);
     else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });
@@ -1609,7 +1612,7 @@
     d.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => toggleRow(b.closest('.d-row'), false)));
     d.querySelectorAll('.eye').forEach((b) => b.addEventListener('click', () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
     d.querySelector('[data-act="close"]').onclick = closeDrawer;
-    d.querySelector('[data-act="tpl"]').onclick = () => { closeDrawer(); $('openGallery').click(); };
+    d.querySelector('[data-act="works"]').onclick = () => { closeDrawer(); openTab('works'); };
     d.querySelector('[data-act="out"]').onclick = () => { closeDrawer(); logout(); };
     // 称呼
     const ni = $('dNameIn'), cnt = () => { $('dNameCnt').textContent = `${ni.value.length} / 40`; };

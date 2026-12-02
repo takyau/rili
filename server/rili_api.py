@@ -41,6 +41,13 @@ MAX_IMG = 25 * 1024 * 1024          # 单张照片上限
 MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限
 MAX_JSON = 256 * 1024               # 设计数据上限
 PRICE_FEN = int(os.environ.get('RILI_PRICE_FEN', '9900'))      # 会员价：分（99 元 / 年）
+PAY_TEST_UIDS = {int(x) for x in os.environ.get('RILI_PAY_TEST_UIDS', '').split(',') if x.strip().isdigit()}  # 上线前真钱测试：这些账号只付 1 分钱
+
+
+def price_for(uid):
+    return 1 if int(uid) in PAY_TEST_UIDS else PRICE_FEN
+
+
 PAY_FILE = os.environ.get('RILI_WECHATPAY_FILE', '/etc/rili/wechatpay.json')
 PAY_NOTIFY = os.environ.get('RILI_PAY_NOTIFY', 'https://theubai.cn/rili/api/pay/notify')
 PAY_API = os.environ.get('RILI_WECHATPAY_API', 'https://api.mch.weixin.qq.com')
@@ -661,7 +668,7 @@ class Handler(BaseHTTPRequestHandler):
             uid = self._user()
             limit('%s:%s' % (uid, m), 600, 600)
             if p == '/api/plan' and m == 'GET':
-                return self._send(200, dict(plan_of(S.base, uid), uid=uid, pay={'on': pay_of(S.base) is not None, 'price': PRICE_FEN}))
+                return self._send(200, dict(plan_of(S.base, uid), uid=uid, pay={'on': pay_of(S.base) is not None, 'price': price_for(uid)}))
             q = {k: v[0] for k, v in parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').items()}
             if p == '/api/projects' and m == 'GET':
                 live, trash = S.listing(uid)
@@ -757,17 +764,17 @@ class Handler(BaseHTTPRequestHandler):
             if not e.name.endswith('.json'):
                 continue
             o = Store._read(e.path)
-            if o and o.get('uid') == uid and o.get('status') == 'pending' and o.get('total') == PRICE_FEN and o.get('expire', 0) > now() + 600:
+            if o and o.get('uid') == uid and o.get('status') == 'pending' and o.get('total') == price_for(uid) and o.get('expire', 0) > now() + 600:
                 return self._send(200, {'no': o['no'], 'code_url': o['code_url'], 'total': o['total']})
         no = 'RL' + time.strftime('%Y%m%d%H%M%S') + secrets.token_hex(4)
         expire = now() + 7200
         try:
-            url = pay.native(no, PRICE_FEN, '日历工房会员 · 1 年', PAY_NOTIFY, expire)
+            url = pay.native(no, price_for(uid), '日历工房会员 · 1 年', PAY_NOTIFY, expire)
         except Exception as e:  # noqa: BLE001
             print('[下单失败] %r' % e, flush=True)
             raise ApiError(502, '微信支付暂时连不上，请稍后再试')
-        _write_json(_order_path(S.base, no), {'no': no, 'uid': uid, 'total': PRICE_FEN, 'status': 'pending', 'created': now(), 'expire': expire, 'code_url': url})
-        return self._send(200, {'no': no, 'code_url': url, 'total': PRICE_FEN})
+        _write_json(_order_path(S.base, no), {'no': no, 'uid': uid, 'total': price_for(uid), 'status': 'pending', 'created': now(), 'expire': expire, 'code_url': url})
+        return self._send(200, {'no': no, 'code_url': url, 'total': price_for(uid)})
 
     def _pay_status(self, uid, no):
         S = self.store

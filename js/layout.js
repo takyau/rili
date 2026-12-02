@@ -21,7 +21,7 @@
     deskL: { name: '横版台历', tag: '8 寸', w: 210, h: 140, kind: 'desk', bindSafe: 13, note: '最常见的桌面台历（8 寸横版）' },
     deskP: { name: '竖版台历', tag: '8 寸', w: 145, h: 205, kind: 'desk', bindSafe: 13, note: '竖版桌面台历（8 寸竖版，印厂常用 145×205）' },
     deskSq: { name: '方形台历', w: 145, h: 150, kind: 'desk', bindSafe: 13, note: '小巧的方形台历，照片台历、礼赠常用' },
-    deskB: { name: '长款台历', w: 240, h: 140, kind: 'desk', bindSafe: 13, note: '银行、企业常用（印厂标准 24×14 长款），配 24×17 台架' },
+    deskB: { name: '银行款台历', w: 240, h: 140, kind: 'desk', bindSafe: 13, note: '银行、企业常用（印厂叫「24×14 长款台历」），配 24×17 台架' },
     desk10: { name: '10 寸台历', w: 254, h: 190, kind: 'desk', bindSafe: 14, note: '大号横版台历（10 寸，254×190）' },
     wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '主流商务挂历' },
     wallXL: { name: '超大挂历', w: 420, h: 570, kind: 'wall', bindSafe: 18, note: '超大款挂历（420×570），客厅、办公室' },

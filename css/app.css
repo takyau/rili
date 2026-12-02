@@ -1563,3 +1563,16 @@ button.pro-tag.on { cursor: default; }
   .d-cal-acts [data-wact="gift"] { gap: 4px; }
   .gift-ico { width: 17px; height: 17px; }
 }
+/* 全年页：照片大 / 节日全。两张小页面图，切换时照片块升降、节日小点亮起；只在全年页有照片、放不下节日时出现 */
+.year-info { display: flex; gap: 10px; margin-top: 14px; }
+.year-info[hidden] { display: none; }
+.year-info button { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 8px 10px; border: 1px solid transparent; border-radius: 12px; background: transparent; cursor: pointer; color: var(--sub); font: inherit; font-size: 17px; }
+.year-info button:hover { background: rgba(123,26,44,.05); color: var(--wine-1); }
+.year-info button.on { color: var(--wine-1); background: #fbf1ed; border-color: rgba(123,26,44,.28); }
+.ym { position: relative; flex: none; width: 30px; height: 40px; border-radius: 3px; background: #fff; border: 1.5px solid var(--faint); overflow: hidden; }
+.ym b { position: absolute; left: 2px; right: 2px; top: 2px; height: 52%; border-radius: 1px; background: linear-gradient(160deg, #e7d6c4, #b9a493); transition: height .35s cubic-bezier(.3,1.3,.5,1); }
+.ym.full b { height: 34%; }
+.ym em { position: absolute; left: 4px; right: 4px; bottom: 3px; top: 60%; background: repeating-linear-gradient(0deg, transparent 0 4px, rgba(123,26,44,.14) 4px 5px); transition: top .35s cubic-bezier(.3,1.3,.5,1); }
+.ym.full em { top: 42%; background: radial-gradient(circle, #c9954a 1.2px, transparent 1.6px) 1px 2px / 7px 6px, repeating-linear-gradient(0deg, transparent 0 4px, rgba(123,26,44,.14) 4px 5px); }
+.year-info button.on .ym { border-color: var(--wine-1); }
+.year-info button:hover .ym b { height: 48%; } .year-info button:hover .ym.full b { height: 30%; }

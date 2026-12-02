@@ -11,7 +11,7 @@
   /* ================= 设置与旧缓存清理 ================= */
   const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskSq: ['top', 0.45], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
-    year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows', logoSize: 'std',
+    year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows', logoSize: 'std', yearInfo: 'full',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: true, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' }, // 企业信息默认打开：台历一眼看得到底座、挂历看得到挂板；不要可以手动关掉
     titlePos: 'top', footL: '', footR: '', credit: { mode: 'ubai', text: '' },
@@ -49,6 +49,7 @@
     s.weekStart = +s.weekStart === 0 ? 0 : 1;
     s.margin = num(s.margin, 8, 20, 10);
     s.grid = pick(s.grid, ['rows', 'box', 'none'], 'rows');
+    s.yearInfo = pick(s.yearInfo, ['full', 'photo'], 'full');
     s.imgPos = pick(s.imgPos, ['top', 'bottom', 'left', 'right', 'none'], 'left');
     s.imgRatio = num(s.imgRatio, 0.25, 0.7, 0.42);
     s.font = pick(s.font, ['song', 'hei', 'kai'], 'song');
@@ -206,7 +207,7 @@
       $('pagesSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur));
       $('pagesHint').textContent = opts.find(([v]) => v === cur)[2];
     });
-    segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid'); segment('logoSize', 'logoSize');
+    segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid'); segment('logoSize', 'logoSize'); segment('yearInfo', 'yearInfo');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -704,12 +705,23 @@
     if (!queued) { queued = true; Promise.resolve().then(() => { queued = false; renderAll(); }); }
   }
   let mainReport = null, pieceReports = []; const filmReports = [];
+  /** 全年页有照片、节日行放不下时，才出现「照片大 / 节日全」两张小图让用户选；其他时候不出现 */
+  function yearInfoFor(pg, r) {
+    const el = $('yearInfo'); if (!el) return;
+    let show = false;
+    if (pg.kind === 'year' && state.imgPos !== 'none') {
+      const full = state.yearInfo === 'full' ? r : L.renderPage({ ...state, yearInfo: 'full' }, pg, { image: resolveImg, logo: logoRec, qr: qrRec });
+      show = full.report.yearPhotoTrim != null;
+    }
+    el.hidden = !show;
+  }
   function renderAll() { renderMain(); renderFilm(); updateInfo(); }
   function renderMain() {
     hidePop();
     const pg = curPage();
     const r = L.renderPage(state, pg, { preview: true, interactive: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'main', ...creditCtx() });
     mainReport = r;
+    yearInfoFor(pg, r);
     const div = document.createElement('div'); div.className = 'page'; div.innerHTML = r.svg;
     // 不随翻页的部件（台历底座、挂板、福牌挂历的上牌和下牌）：画在页面上方 / 下方，像实物一样分开
     const stack = document.createElement('div'); stack.className = 'stack'; stack.append(div);

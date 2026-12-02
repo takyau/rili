@@ -191,7 +191,8 @@
     const ev = cellEvents(info, s);
     const top = ev[0];
     const lunarOn = s.showLunar !== false && mode === 'month';
-    const lunarT = lunarOn ? info.lunarText : '';
+    // 年历格子小，不放每天的农历；只在农历初一标出月名（正月、二月……），一眼看出农历月份从哪天开始
+    const lunarT = lunarOn ? info.lunarText : (s.showLunar !== false && mode === 'year' && info.lunar && info.lunar.day === 1 ? info.lunar.monthName : '');
     const lunarColor = info.lunar && info.lunar.day === 1 ? th.ink : th.sub;
     const cands = [];
     if (top) {
@@ -997,7 +998,9 @@
     const wSize = Math.min(wSize0, cw * 0.8);
     const sub = Math.max(pt(T.sub), date * 0.5);
     const subGap = sub * 0.3;
-    const showSub = (s.showFestivals !== false || s.showTerms !== false) && ch - 0.5 >= date * 0.74 + subGap + sub && (cw - 0.4) / sub >= 2;
+    const wantSub = s.showFestivals !== false || s.showTerms !== false || s.showLunar !== false;
+    const showSub = wantSub && ch - 0.5 >= date * 0.74 + subGap + sub && (cw - 0.4) / sub >= 2;
+    if (wantSub && !showSub) B.report.yearSubOff = true;
     const blockC = date * 0.74 + (showSub ? subGap + sub : 0);
     for (let i = 0; i < 12; i++) {
       const month = i + 1;
@@ -1195,6 +1198,14 @@
     const run = (st) => page.kind === 'year' ? renderYear(st, ctx) : page.kind === 'cover' ? renderCover(st, ctx) : page.pair ? renderPair(st, page.month, ctx) : renderMonth(st, page.month, ctx);
     const bad = (r) => r.report.sizes.datePt < r.report.sizes.minDate - 0.01 || r.report.subDropped || r.report.tooSmall;
     let r = run(s);
+    // 年历：节日、节气、农历月份比照片更有用。有照片而这行放不下时，照片让一点位置（只影响这一页）；用户选了「照片大」就不让
+    if (page.kind === 'year' && s.yearInfo !== 'photo' && r.report.yearSubOff && s.imgPos && s.imgPos !== 'none' && !bad(r)) {
+      const r0 = +s.imgRatio || 0.45, floor = Math.max(0.28, r0 - 0.15);
+      for (let k = r0 - 0.025; k >= floor - 1e-9; k -= 0.025) {
+        const t = run({ ...s, imgRatio: k });
+        if (!t.report.yearSubOff && !bad(t)) { t.report.yearPhotoTrim = Math.round(k * 1000) / 10; r = t; break; }
+      }
+    }
     if (!bad(r) || !s.imgPos || s.imgPos === 'none') return r;
     let ratio = clamp(+s.imgRatio || 0.45, 0.15, 0.75);
     while (ratio > 0.15 && bad(r)) {

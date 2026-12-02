@@ -1999,6 +1999,8 @@
   });
 
   /** 套用模板：不用登录；已经放了照片时先确认 */
+  /** 新用户第一次进来看到的样子：「蓝调」的照片，做成最常见的横版 8 寸台历（照片铺满左侧） */
+  const STARTER = (() => { const t = TPL.find((x) => x.id === 'landiao') || TPL[0]; return t && { ...t, s: { ...t.s, paper: 'deskL', imgPos: 'left', imgRatio: 0.45, imgFull: true } }; })();
   function useTemplate(t) {
     if (photoKeys().length) {
       modal(`套用「${t.name}」`, `<p>套用后，尺寸、配色、字体会换成「${t.name}」，<b>当前的全部照片会被替换</b>。之后可以再换成你自己的照片。</p>`,
@@ -2068,7 +2070,7 @@
   /** 不用注册就开始做：直接进入编辑；第一次来先给一本好看的样子 */
   function startEditing() {
     enterEditor();
-    if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]);
+    if (!photoKeys().length && STARTER) return applyTemplate(STARTER);
     try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   const startedHere = () => { try { return !!localStorage.getItem(STARTED); } catch (e) { return false; } };
@@ -2081,7 +2083,7 @@
     if (drawerOn()) renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
-    if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片
+    if (!photoKeys().length && STARTER) return applyTemplate(STARTER); // 账号里还没有台历：先给一本好看的样子，再换照片
     try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.auth)));

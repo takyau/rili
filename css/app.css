@@ -1531,3 +1531,17 @@ button.pro-tag.on { cursor: default; }
 /* 手机：页面标题只留「封面 / 1 月」，不再折成两行；作品名和年份在个人中心、缩略图里都看得到 */
 .stage-bar .title b { white-space: nowrap; }
 @media (max-width: 480px) { .stage-bar .title .t-y { display: none; } }
+/* 送一份：讲清最厉害的一点——谁打开都能收下一模一样的一份；有效期用一只慢慢走的小金表 */
+.gift-out { margin: 6px 0 16px; text-align: center; }
+.gift-out .go-main { margin: 0; font-size: 18px; line-height: 1.6; color: var(--ink); }
+.gift-out .go-main b { font-weight: 600; color: var(--wine-1); background: linear-gradient(transparent 62%, rgba(226,181,106,.35) 62%); padding: 0 2px; }
+.gift-out .go-sub { margin: 4px 0 12px; font-size: 17px; color: var(--sub); letter-spacing: .04em; }
+.gift-out .go-clock { display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 10px; border-radius: 999px; font-size: 17px; color: #9a6b2c; letter-spacing: .06em; background: rgba(241,210,155,.18); box-shadow: inset 0 0 0 1px rgba(201,149,74,.35); }
+.go-clock svg { width: 20px; height: 20px; fill: none; stroke: #c9954a; stroke-width: 1.6; stroke-linecap: round; }
+.go-clock svg > circle:last-child { fill: #c9954a; stroke: none; }
+.go-ring { stroke-dasharray: 50.3; stroke-dashoffset: 50.3; transform: rotate(-90deg); transform-origin: 10px 10px; animation: goRing 1.1s cubic-bezier(.4,0,.2,1) .25s forwards; }
+.go-hand { transform-origin: 10px 10px; animation: goHand 12s linear 1.2s infinite; }
+@keyframes goRing { to { stroke-dashoffset: 0; } }
+@keyframes goHand { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .go-ring { animation: none; stroke-dashoffset: 0; } .go-hand { animation: none; } }
+.gift-out .go-main > span { display: inline-block; white-space: nowrap; }

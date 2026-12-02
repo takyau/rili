@@ -883,7 +883,6 @@
   function openTab(tab, fold) {
     curTab = tab;
     document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
-    if (tab === 'works') setTimeout(() => renderWorks()); // 打开网页时这里先于云端部分执行，等脚本跑完再画
     $('rail').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     $('panel').scrollTop = 0;
     try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
@@ -1228,7 +1227,7 @@
       if (r.status === 409) { pushing = false; const g = await api('GET', pq()); return onConflict(g.json && g.json.project); }
       if (r.status === 410) { // 这份作品在别的设备上删掉了：不再自动保存，可以一键恢复
         gone = true; setSyncState('error', '这份作品已删除');
-        toast('这份作品已在别的设备上删除', 0, ['恢复', async () => { const x = await api('POST', pq('project/restore')); if (x.status === 200) { gone = false; push(); renderWorks(); } }]);
+        toast('这份作品已在别的设备上删除', 0, ['恢复', async () => { const x = await api('POST', pq('project/restore')); if (x.status === 200) { gone = false; push(); if (drawerOn()) renderWorks(); } }]);
         return;
       }
       if (r.json.id && r.json.id !== sync.pid) { sync.pid = r.json.id; }
@@ -1244,7 +1243,7 @@
       }
       if (!sync.at || sync.at <= started) { sync.dirty = false; saveSync(); }
       setSyncState(sync.dirty ? 'pending' : 'saved');
-      if (curTab === 'works') renderWorks();
+      if (drawerOn()) renderWorks(false);
     } catch (e) {
       setSyncState(navigator.onLine === false ? 'offline' : 'error', e.message);
       retryTimer = setTimeout(push, 20000);
@@ -1313,7 +1312,7 @@
     try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(STARTED); } catch (e) { /* ignore */ }
     sync = {}; saveSync(); syncUid = null; pulling = false;
     syncers.forEach((f) => f()); setSyncState(''); works = null;
-    if (curTab === 'works') renderWorks();
+    if (drawerOn()) renderWorks();
   }
   /** 登录后：对齐本机与账号里的作品 */
   async function syncOnLogin() {
@@ -1372,38 +1371,63 @@
     if (r.status === 200) works = r.json;
     return works;
   }
+  const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
+  const WACTS = '<div class="w-acts"><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制一份</button><button type="button" data-wact="del">删除</button></div>';
+  const drawerOn = () => { const w = $('acctDrawer'); return !!w && !w.hidden; };
+  /** 账号面板顶部：正在编辑的这份（封面与页面同一套排版） */
+  function renderCur() {
+    const box = $('dCur'); if (!box) return;
+    const P = L.PAPERS[state.paper]; const ps = pages(); const n = photoKeys().filter((k) => k !== 'all').length;
+    const cw = works && works.projects.find((w) => w.id === sync.pid);
+    box.dataset.id = sync.pid || '';
+    box.innerHTML = `<div class="d-thumb" id="dThumb"></div>
+      <div class="d-cal-info">
+        <small>正在编辑</small>
+        <b>${esc(cw ? workTitle(cw) : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
+        <span>${esc(P.name)} · ${ps.length} 页${n ? ` · ${n} 张配图` : ''}</span>
+        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
+      </div>${WACTS}`;
+    try {
+      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
+      const k = Math.min(96 / r.size.tw, 120 / r.size.th);
+      const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
+    } catch (e) { /* ignore */ }
+  }
+  /** 账号面板里的其他作品：最多先列 4 份，其余点「全部」展开 */
   async function renderWorks(fetchList = true) {
     const box = $('works'); if (!box) return;
-    $('worksGuest').hidden = !!syncUid; $('worksBody').hidden = !syncUid;
-    if (!syncUid) return;
+    if (!syncUid) { $('dWorksN').parentNode.hidden = true; return; }
     if (fetchList || !works) { try { await loadWorks(); } catch (e) { /* 断网：沿用上次的列表 */ } }
-    if (!works) { box.innerHTML = '<p class="tip">暂时连不上云端，稍后再试</p>'; return; }
-    const card = (w) => {
-      const on = w.id === sync.pid;
-      return `<div class="work${on ? ' on' : ''}" data-id="${w.id}">
-        <button type="button" class="w-open"><span class="w-th">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><span class="w-t"><b>${esc(workTitle(w))}</b><small>${on ? '正在编辑 · ' : ''}${ago(w.updated)}</small></span></button>
-        <button type="button" class="w-more" aria-label="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
-        <div class="w-acts"><button type="button" data-act="rename">改名</button><button type="button" data-act="copy">复制一份</button><button type="button" data-act="del">删除</button></div>
-      </div>`;
-    };
-    box.innerHTML = works.projects.map(card).join('') || '<p class="tip">还没有作品</p>';
+    if (!works || !$('works')) return;
+    renderCur();
+    const others = works.projects.filter((w) => w.id !== sync.pid);
+    $('dWorksN').textContent = `我的作品 · ${works.projects.length || 1} 份`;
+    const all = box.classList.contains('all') || others.length <= 5;
+    const shown = all ? others : others.slice(0, 4);
+    box.innerHTML = shown.map((w) => `<div class="w-item" data-id="${w.id}">
+        <button type="button" class="w-open"><span class="w-th">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><span class="w-t"><b>${esc(workTitle(w))}</b><small>${ago(w.updated)}</small></span></button>
+        <button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>${WACTS}
+      </div>`).join('') + (all ? '' : `<button type="button" class="w-all" id="worksAll">全部 ${others.length} 份</button>`);
+    box.hidden = !others.length;
     const tr = $('worksTrash');
     tr.hidden = !works.trash.length;
     tr.querySelector('summary').textContent = `回收站 · ${works.trash.length}`;
-    $('trashList').innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span><b>${esc(workTitle(w))}</b><small>${ago(w.deleted)}删除 · ${Math.max(1, 30 - Math.floor((Date.now() / 1000 - w.deleted) / 86400))} 天后清除</small></span><button type="button" class="btn ghost" data-act="restore">恢复</button></div>`).join('');
+    $('trashList').innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span><b>${esc(workTitle(w))}</b><small>${Math.max(1, 30 - Math.floor((Date.now() / 1000 - w.deleted) / 86400))} 天后清除</small></span><button type="button" class="btn small ghost" data-wact="restore">恢复</button></div>`).join('');
   }
-  async function openWork(id) {
-    if (id === sync.pid) { if (mobileUI()) setFold(true); return; }
+  async function openWork(id, stay) {
+    if (id === sync.pid) { closeDrawer(); return; }
     if (!await flush()) return;
+    if (!stay) closeDrawer();
     toast('正在打开…', 0);
     const g = await api('GET', `project?id=${id}`);
     if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
     const w = works && works.projects.find((x) => x.id === id);
     await pull(g.json.project, `已打开「${workTitle(w || g.json.project)}」`);
-    renderWorks(false); if (mobileUI()) setFold(true);
+    if (drawerOn()) renderWorks(false);
   }
   async function newWork() {
     if (!await flush()) return;
+    closeDrawer();
     const blank = sanitize(null);
     const c = await api('POST', 'projects', { state: blank, images: {}, name: '' });
     if (c.status !== 200) { toast((c.json && c.json.error) || '新建失败，请稍后再试'); return; }
@@ -1413,7 +1437,7 @@
     state = blank; lastSig = sig();
     sync.pid = c.json.id; sync.version = c.json.version; sync.dirty = false; gone = false; thumbSig = ''; saveSync();
     pulling = false;
-    syncers.forEach((f) => f()); renderAll(); renderWorks();
+    syncers.forEach((f) => f()); renderAll();
     if (TPL[0]) await applyTemplate(TPL[0]); // 先给一本好看的样子，再换照片、换尺寸
     toast('已新建一份作品', 3000);
   }
@@ -1423,13 +1447,13 @@
       modal('改名', `<input type="text" id="wName" maxlength="30" value="${esc(w ? w.name || workTitle(w) : '')}" placeholder="比如：给王总的台历">`,
         [['取消', 'ghost', closeModal], ['保存', 'primary', doRename]]);
       const inp = $('wName'); inp.focus(); inp.select(); inp.onkeydown = (e) => { if (e.key === 'Enter') doRename(); };
-      async function doRename() { const name = $('wName').value.trim(); closeModal(); await api('POST', `project/rename?id=${id}`, { name }); renderWorks(); }
+      async function doRename() { const name = $('wName').value.trim(); closeModal(); await api('POST', `project/rename?id=${id}`, { name }); if (drawerOn()) renderWorks(); }
     }
     if (act === 'copy') {
       if (id === sync.pid && !await flush()) return;
       const c = await api('POST', 'projects', { copyOf: id, name: `${workTitle(w || {})} 副本`.slice(0, 30) });
       if (c.status !== 200) return toast((c.json && c.json.error) || '复制失败，请稍后再试');
-      toast('已复制一份'); renderWorks();
+      toast('已复制一份'); if (drawerOn()) renderWorks();
     }
     if (act === 'del') {
       const r = await api('DELETE', `project?id=${id}`);
@@ -1439,28 +1463,18 @@
       if (wasCur) { // 删的是正在编辑的：打开下一份，没有了就新建一份
         clearTimeout(pushTimer); sync.dirty = false; gone = true;
         const next = works.projects[0];
-        if (next) { gone = false; sync.pid = null; await openWork(next.id); } else { gone = false; await newWork(); }
+        if (next) { gone = false; sync.pid = null; await openWork(next.id, true); } else { gone = false; await newWork(); }
       }
-      renderWorks();
-      toast(`已删除「${workTitle(w || {})}」，可在回收站恢复`, 6000, ['撤销', async () => { await api('POST', `project/restore?id=${id}`); if (wasCur) await openWork(id); renderWorks(); }]);
+      if (drawerOn()) renderWorks();
+      toast(`已删除「${workTitle(w || {})}」，可在回收站恢复`, 6000, ['撤销', async () => { await api('POST', `project/restore?id=${id}`); if (wasCur) await openWork(id, true); if (drawerOn()) renderWorks(); }]);
     }
     if (act === 'restore') {
       const r = await api('POST', `project/restore?id=${id}`);
       if (r.status !== 200) return toast((r.json && r.json.error) || '恢复失败，请稍后再试');
-      toast('已恢复'); renderWorks();
+      toast('已恢复'); if (drawerOn()) renderWorks();
     }
   }
-  {
-    const wb = $('worksBody');
-    wb.addEventListener('click', (e) => {
-      const b = e.target.closest('button'); if (!b) return;
-      const it = b.closest('[data-id]'); const id = it && it.dataset.id;
-      if (b.id === 'worksNew') return newWork();
-      if (b.classList.contains('w-open')) return openWork(id);
-      if (b.classList.contains('w-more')) { const open = !it.classList.contains('menu'); wb.querySelectorAll('.work.menu').forEach((x) => x.classList.remove('menu')); it.classList.toggle('menu', open); return; }
-      if (b.dataset.act) { it.classList.remove('menu'); return workAction(b.dataset.act, id); }
-    });
-  }
+
 
   /* ================= UBAI 账号（theubai.cn/account，全站统一） ================= */
   const ACC = () => window.UBAIAccount || null;
@@ -1528,8 +1542,6 @@
   function openDrawer() {
     const A = ACC(); const u = ME || {};
     const nm = u.name || (u.email || '').split('@')[0] || '我的账号';
-    const P = L.PAPERS[state.paper]; const ps = pages(); const n = photoKeys().filter((k) => k !== 'all').length;
-    const curWork = works && works.projects.find((w) => w.id === sync.pid);
     const since = u.since ? u.since.replace(/-/g, '.') + ' 加入' : '';
     $('dBody').innerHTML = `
       <header class="d-hero">
@@ -1537,15 +1549,10 @@
         <div class="d-who"><h3 id="dName">${esc(nm)}</h3><p>${esc(u.email || '')}${since ? ' · ' + since : ''}</p></div>
         <div id="dChip">${syncBadge()}</div>
       </header>
-      <section class="d-cal">
-        <div class="d-thumb" id="dThumb"></div>
-        <div class="d-cal-info">
-          <small id="dWorksN">正在编辑</small>
-          <b>${esc(curWork ? workTitle(curWork) : `${state.year} 年${state.mode === 'set' ? '台历' : '年历海报'}`)}</b>
-          <span>${esc(P.name)} · ${ps.length} 页${n ? ` · ${n} 张配图` : ''}</span>
-          <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button><button class="btn small" type="button" data-act="works">我的作品</button></div>
-        </div>
-      </section>
+      <section class="d-cal" id="dCur"></section>
+      <p class="d-sec d-sec-row"><span id="dWorksN">我的作品</span><button type="button" class="d-new" id="worksNew">＋ 新建</button></p>
+      <div class="d-list d-works" id="works" hidden></div>
+      <details class="works-trash" id="worksTrash" hidden><summary>回收站</summary><div id="trashList"></div></details>
       <p class="d-sec">账号</p>
       <div class="d-list">
         <div class="d-row" data-row="name">
@@ -1575,14 +1582,7 @@
       </div>
       <button class="d-out" type="button" data-act="out"><span class="ic">${ICON.out}</span>退出登录</button>
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
-    // 封面缩略图（与页面同一套排版）
-    try {
-      const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
-      const k = Math.min(96 / r.size.tw, 120 / r.size.th);
-      const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
-    } catch (e) { /* ignore */ }
-    const showWorks = () => { const el = $('dWorksN'); if (el && works) el.textContent = `正在编辑 · 共 ${works.projects.length} 份作品`; };
-    showWorks(); if (syncUid) loadWorks().then(showWorks).catch(() => {});
+    renderCur(); renderWorks(!!syncUid);
     const showProj = (c) => { if (c > 0) { $('dProj').hidden = false; $('dProjN').textContent = `${c} 个`; } };
     if (projectsTotal !== null) showProj(projectsTotal);
     else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });
@@ -1611,8 +1611,17 @@
     d.querySelectorAll('.d-row[data-row] > .d-head').forEach((h) => h.addEventListener('click', () => toggleRow(h.parentNode)));
     d.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => toggleRow(b.closest('.d-row'), false)));
     d.querySelectorAll('.eye').forEach((b) => b.addEventListener('click', () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
-    d.querySelector('[data-act="close"]').onclick = closeDrawer;
-    d.querySelector('[data-act="works"]').onclick = () => { closeDrawer(); openTab('works'); };
+    // 我的作品：继续制作、新建、打开、⋯（改名 / 复制 / 删除）、回收站
+    d.onclick = (e) => { // 面板每次打开都重画内容，这里用赋值，不会重复绑定
+      const b = e.target.closest('button'); if (!b || !d.contains(b)) return;
+      const it = b.closest('[data-id]'); const id = it && it.dataset.id;
+      if (b.dataset.act === 'close') return closeDrawer();
+      if (b.id === 'worksNew') return newWork();
+      if (b.id === 'worksAll') { $('works').classList.add('all'); return renderWorks(false); }
+      if (b.classList.contains('w-open')) return openWork(id);
+      if (b.classList.contains('w-more')) { const open = !it.classList.contains('menu'); d.querySelectorAll('.menu').forEach((x) => x.classList.remove('menu')); it.classList.toggle('menu', open); return; }
+      if (b.dataset.wact) { it.classList.remove('menu'); return workAction(b.dataset.wact, id); }
+    };
     d.querySelector('[data-act="out"]').onclick = () => { closeDrawer(); logout(); };
     // 称呼
     const ni = $('dNameIn'), cnt = () => { $('dNameCnt').textContent = `${ni.value.length} / 40`; };
@@ -1887,7 +1896,7 @@
   async function afterLogin() {
     enterEditor();
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
-    if (curTab === 'works') renderWorks();
+    if (drawerOn()) renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
     if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片

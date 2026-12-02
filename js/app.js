@@ -1569,18 +1569,59 @@
       <p class="tip gift-tip">${j.mine ? '收下会在你的作品里多一份副本。' : '收下后存进你的作品，可以接着改；改了不影响对方那份。'}</p>`,
       [['不用了', 'ghost', () => { setPendingGift(null); closeModal(); }], ['收下', 'primary', () => acceptGift(token)]]);
   }
+  /**
+   * 收下：不用小字提示，用一段仪式——
+   *   1. 封面上扫过一道香槟金的光（在后台收下、取好照片）；
+   *   2. 盖下一枚酒红色的「收」字印章；
+   *   3. 封面缩小、飞进右上角的头像（存进「我的作品」），头像亮一圈金边；
+   *   4. 同时台历用换尺寸同一段转场，换成收到的这一本。
+   */
   async function acceptGift(token) {
-    closeModal();
-    if (!loggedIn()) { setPendingGift({ token, accept: true }); return openAuth('login'); } // 登录后自动收下
+    if (!loggedIn()) { closeModal(); setPendingGift({ token, accept: true }); return openAuth('login'); } // 登录后自动收下
     setPendingGift(null);
     if (document.body.classList.contains('guest')) enterEditor();
-    if (syncUid && !await flush()) return;
-    toast('正在收下…', 0);
+    // 登录回来自动收下时，先把礼物卡片摆出来，仪式照样走
+    if (!document.querySelector('#modal:not([hidden]) .gift-card')) {
+      try { const j = await (await fetch(API + 'gift/' + token, { credentials: 'same-origin', cache: 'no-store' })).json(); modal('送你一份台历', giftCard(j.thumb, j.name || kindName(j.paper, j.mode), j.sender && !j.mine ? `来自 ${j.sender}` : ''), []); } catch (e) { /* 卡片摆不出来也照样收下 */ }
+    }
+    const box = $('modal').querySelector('.modal-card'); if (box) box.classList.add('accepting');
+    const fail = (msg) => { if (box) box.classList.remove('accepting'); closeModal(); toast(msg, 5000); };
+    if (syncUid && !await flush()) return fail('网络不太好，稍后再收');
     const r = await api('POST', `gift/${token}/accept`);
-    if (r.status !== 200) return toast((r.json && r.json.error) || '没收下，请稍后再试', 5000);
+    if (r.status !== 200) return fail((r.json && r.json.error) || '没收下，请稍后再试');
     await loadWorks();
-    await openWork(r.json.id);
-    toast(`已收下「${workTitle(r.json)}」，在你的作品里`, 4000);
+    const g = await api('GET', `project?id=${r.json.id}`);
+    if (g.status !== 200 || !g.json.project) return fail('收下了，但暂时打不开，请在「我的作品」里找');
+    await pull(g.json.project, '', true, giftCeremony);
+    if (!$('modal').hidden) closeModal();
+  }
+  async function giftCeremony() {
+    const card = document.querySelector('#modal:not([hidden]) .gift-card');
+    const img = card && card.querySelector('.gift-cover img');
+    const end = () => { $('modal').classList.remove('leaving'); const b = $('modal').querySelector('.modal-card'); if (b) b.classList.remove('accepting'); closeModal(); };
+    if (!img || reduceMotion()) return end();
+    // 盖印
+    const seal = document.createElement('i'); seal.className = 'gift-seal'; seal.textContent = '收';
+    img.parentNode.append(seal);
+    await sleep(720);
+    // 封面飞进头像
+    const from = img.getBoundingClientRect(); const av = ($('whoBtn') && $('whoBtn').querySelector('.av')) || $('whoBtn');
+    const to = av ? av.getBoundingClientRect() : { left: window.innerWidth - 40, top: 20, width: 30, height: 30 };
+    const fly = document.createElement('div'); fly.className = 'gift-fly';
+    fly.style.cssText = `left:${from.left}px;top:${from.top}px;width:${from.width}px;height:${from.height}px`;
+    fly.append(img.cloneNode(), seal.cloneNode(true));
+    document.body.append(fly); img.style.visibility = 'hidden'; seal.style.visibility = 'hidden';
+    $('modal').classList.add('leaving');
+    const k = Math.min(to.width / from.width, to.height / from.height) * 0.9;
+    const dx = to.left + to.width / 2 - (from.left + from.width / 2), dy = to.top + to.height / 2 - (from.top + from.height / 2);
+    await fly.animate([
+      { transform: 'none', opacity: 1 },
+      { transform: `translate(${dx * 0.35}px, ${dy * 0.35 - 40}px) scale(${0.6 + k * 0.4}) rotate(-4deg)`, opacity: 1, offset: 0.45 },
+      { transform: `translate(${dx}px, ${dy}px) scale(${k}) rotate(-8deg)`, opacity: 0.15 }
+    ], { duration: 820, easing: 'cubic-bezier(.55,0,.25,1)', fill: 'forwards' }).finished.catch(() => {});
+    fly.remove();
+    const wb = $('whoBtn'); if (wb) { wb.classList.remove('got'); void wb.offsetWidth; wb.classList.add('got'); setTimeout(() => wb.classList.remove('got'), 1300); }
+    end();
   }
   /** 改名：名字原地变成输入框，回车或点别处保存，Esc 取消；清空就回到自动名字 */
   function startRename(b, id) {

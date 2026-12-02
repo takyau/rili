@@ -1397,3 +1397,21 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .toast { z-index: 90; }
 .modal-card:has(.gift-card) .modal-actions { justify-content: center; }
 .modal-card:has(.gift-card) h3 { text-align: center; }
+
+/* 收下的仪式：扫金光 → 盖「收」字印 → 封面飞进头像 → 头像亮一圈金边 */
+.gift-cover { position: relative; }
+.modal-card.accepting .modal-actions, .modal-card.accepting .gift-tip { opacity: 0; pointer-events: none; transition: opacity .3s; }
+.modal-card.accepting .gift-cover::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(241,210,155,.7) 50%, transparent 70%) no-repeat; background-size: 250% 100%; animation: sweep 1.1s linear infinite; mix-blend-mode: screen; pointer-events: none; }
+.modal-card.accepting:has(.gift-seal) .gift-cover::after { animation: none; opacity: 0; }
+.gift-seal { position: absolute; right: -16px; bottom: -14px; width: 50px; height: 50px; display: grid; place-items: center; font-style: normal; font-family: var(--serif); font-size: 27px; font-weight: 700; color: #f6dfae; background: #8f1f33; border-radius: 7px; box-shadow: inset 0 0 0 2px #8f1f33, inset 0 0 0 3.5px rgba(246,223,174,.85), 0 6px 14px rgba(74,13,26,.35); transform: rotate(-8deg); animation: stamp .5s cubic-bezier(.3,1.5,.5,1) both; }
+@keyframes stamp { 0% { opacity: 0; transform: rotate(-8deg) scale(2.2); } 55% { opacity: 1; transform: rotate(-8deg) scale(.92); } 100% { transform: rotate(-8deg) scale(1); } }
+.modal-card.accepting:has(.gift-seal) .gift-cover img { animation: press .5s ease-out .18s; }
+@keyframes press { 40% { transform: translateY(3px) scale(.985); } }
+.gift-fly { position: fixed; z-index: 95; pointer-events: none; transform-origin: center; }
+.gift-fly img { width: 100%; height: 100%; display: block; border-radius: 2px; box-shadow: 0 16px 34px rgba(40,20,10,.25); }
+.gift-fly .gift-seal { animation: none; }
+.modal.leaving { background: transparent; transition: background .5s; }
+.modal.leaving .modal-card { background: transparent; box-shadow: none; transition: background .4s, box-shadow .4s; }
+.modal.leaving .modal-card > *:not(#modalBody), .modal.leaving .gift-card b, .modal.leaving .gift-card small { opacity: 0; transition: opacity .25s; }
+.who.got .av { animation: gotRing 1.2s cubic-bezier(.2,.8,.2,1); }
+@keyframes gotRing { 0% { box-shadow: 0 0 0 0 rgba(241,210,155,.95); transform: scale(1); } 25% { transform: scale(1.18); } 100% { box-shadow: 0 0 0 16px rgba(241,210,155,0); transform: scale(1); } }

@@ -1440,3 +1440,8 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .pay-seal { right: auto; bottom: auto; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; font-size: 25px; letter-spacing: .02em; animation: stamp .55s cubic-bezier(.3,1.5,.5,1) .15s both; }
 .pay-tip { margin: 16px 0 0; color: var(--sub); }
 .pay-tip.ok { color: var(--wine-1); font-weight: 600; letter-spacing: .06em; animation: coverIn .5s cubic-bezier(.2,.8,.2,1); }
+
+/* 「会员功能」标签可以点：点了开通 */
+button.pro-tag { background: none; font: inherit; font-size: 17px; cursor: pointer; transition: background .15s, opacity .15s; }
+button.pro-tag:not(.on):hover { background: rgba(201,149,74,.12); opacity: 1; }
+button.pro-tag.on { cursor: default; }

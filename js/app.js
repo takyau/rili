@@ -242,6 +242,8 @@
       state.credit = { ...state.credit, mode: b.dataset.v }; onChange('credit');
       if (b.dataset.v === 'own') setTimeout(() => $('creditText').focus(), 50);
     });
+    // 「会员功能」小标签：免费用户点了直接开通；已是会员点了没反应也合理，不做事
+    $('creditTag').addEventListener('click', () => { if (!isPro()) proDialog(); });
     $('creditText').addEventListener('input', (e) => { state.credit = { ...state.credit, text: cleanText(e.target.value, 20) }; onChange('credit'); });
     syncers.push(() => {
       const pro = isPro(), mode = pro ? state.credit.mode : 'ubai';

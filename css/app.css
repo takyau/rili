@@ -1374,3 +1374,10 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
   .drawer { width: min(720px, calc(100vw - 48px)); }
   .shelf { flex-wrap: wrap; overflow: visible; gap: 22px 20px; -webkit-mask-image: none; mask-image: none; padding-bottom: 18px; }
 }
+
+/* 改名：点名字原地变输入框 */
+.d-cal .w-name[role="button"] { cursor: text; border-radius: 4px; transition: background .15s; }
+@media (hover: hover) { .d-cal .w-name[role="button"]:hover { background: rgba(201,149,74,.12); box-shadow: 0 0 0 4px rgba(201,149,74,.12); } }
+.w-name-in { width: 100%; min-height: 0; margin: 3px 0 2px; padding: 2px 6px; border: 0; border-bottom: 1.5px solid var(--gold-2); border-radius: 0; background: transparent; font: inherit; font-family: var(--serif); font-size: 19px; letter-spacing: .06em; color: var(--ink); outline: none; }
+.sh-item .w-name-in { margin: 10px 0 0; padding: 2px 0; font-family: var(--ui); font-size: 17px; letter-spacing: 0; text-align: center; }
+.w-name-in::placeholder { color: var(--faint); }

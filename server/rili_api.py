@@ -182,7 +182,11 @@ class Store:
     @staticmethod
     def summary(pid, pr):
         st = pr.get('state') or {}
-        return {'id': pid, 'name': pr.get('name') or '', 'updated': pr.get('updated'), 'version': pr.get('version'),
+        strip = st.get('strip') if isinstance(st.get('strip'), dict) else {}
+        # 没起名时自动用的名字：企业信息条里的公司名 > 页眉文字（前端再退到「尺寸 · 日期」）
+        auto = (strip.get('name') if strip.get('on') else '') or st.get('headerText') or ''
+        return {'id': pid, 'name': pr.get('name') or '', 'auto': clean_name(auto), 'created': pr.get('created') or pr.get('updated'),
+                'updated': pr.get('updated'), 'version': pr.get('version'),
                 'deleted': pr.get('deleted'), 'thumb': pr.get('thumb') or '',
                 'year': st.get('year'), 'paper': st.get('paper'), 'mode': st.get('mode')}
 
@@ -231,7 +235,7 @@ class Store:
             if len([1 for _, x in self._all(uid) if not x.get('deleted')]) >= MAX_PROJECTS:
                 raise ApiError(409, '作品太多了（最多 %d 份），请先删掉一些' % MAX_PROJECTS)
             pid = secrets.token_hex(6)
-            proj = dict(proj, version=1, updated=now())
+            proj = dict(proj, version=1, updated=now(), created=now())
             self._write(self.path(uid, pid), proj)
             return pid, proj, self._missing(uid, proj)
 
@@ -240,7 +244,7 @@ class Store:
             pr = self._read(self.path(uid, src))
         if not pr or pr.get('deleted'):
             raise ApiError(404, '这份作品不存在')
-        pr = {k: v for k, v in pr.items() if k not in ('version', 'updated', 'deleted')}
+        pr = {k: v for k, v in pr.items() if k not in ('version', 'updated', 'deleted', 'created')}
         pr['name'] = name
         return self.create(uid, pr)
 
@@ -255,8 +259,8 @@ class Store:
                 raise ApiError(409, '这份作品在别的设备上更新过')
             if not cur and len([1 for _, x in self._all(uid) if not x.get('deleted')]) >= MAX_PROJECTS:
                 raise ApiError(409, '作品太多了（最多 %d 份），请先删掉一些' % MAX_PROJECTS)
-            if cur:  # 名字、缩略图没传就沿用
-                for k in ('name', 'thumb'):
+            if cur:  # 名字、缩略图、新建时间没传就沿用
+                for k in ('name', 'thumb', 'created'):
                     if k not in proj and k in cur:
                         proj[k] = cur[k]
             proj['version'] = ver + 1

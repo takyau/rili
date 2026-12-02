@@ -971,7 +971,8 @@
 
   function updateInfo() {
     const ps = pages(); const pg = curPage(); const P = L.PAPERS[state.paper];
-    $('stageTitle').innerHTML = `<b><span class="t-y">${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'} · </span>${pg.label}</b><small>${P.name} ${state.mode === 'set' && (P.kind === 'desk' || P.fu) ? '内页 ' : ''}${P.w}×${P.h} 毫米</small>`;
+    const nm = syncUid ? curName() : null; // 有名字时显示作品名，一眼知道在改哪一份
+    $('stageTitle').innerHTML = `<b><span class="t-y">${nm ? esc(nm) : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历'}`} · </span>${pg.label}</b><small>${P.name} ${state.mode === 'set' && (P.kind === 'desk' || P.fu) ? '内页 ' : ''}${P.w}×${P.h} 毫米</small>`;
     $('prev').disabled = state.page <= 0; $('next').disabled = state.page >= ps.length - 1;
     $('imgControls').style.display = state.imgPos === 'none' ? 'none' : '';
     const rec = resolveImg(pg.key);
@@ -1400,7 +1401,16 @@
   /* ================= 我的作品：一个账号在云端存多份，换设备登录都在 ================= */
   let works = null;
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-  const workTitle = (w) => { if (w.name) return w.name; const n = w.mode === 'yearOne' ? '年历海报' : (L.PAPERS[w.paper] || {}).name || '台历'; return `${w.year || ''} 年${/^[A-Za-z0-9]/.test(n) ? ' ' : ''}${n}`; };
+  /** 作品名：自己起的名字 > 企业信息条里的公司名 > 页眉文字 > 「横版台历 · 12月2日」（不用用户多打字也分得清） */
+  const dayOf = (t, time) => { const d = t ? new Date(t * 1000) : new Date(); return `${d.getMonth() + 1}月${d.getDate()}日${time ? ` ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : ''}`; };
+  const kindName = (paper, mode) => (mode === 'yearOne' ? '年历海报' : (L.PAPERS[paper] || {}).name || '台历');
+  const workTitle = (w) => w.name || w.auto || `${kindName(w.paper, w.mode)} · ${dayOf(w.created || w.updated, dupDay.has(w.id))}`;
+  let dupDay = new Set(); // 同一天新建的同尺寸作品：自动名字再带上时间，免得重名
+  const curEntry = () => works && works.projects.find((w) => w.id === sync.pid);
+  const autoName = () => ((state.strip.on && state.strip.name) || state.headerText || '').trim();
+  /** 正在编辑这份的「真名字」（自己起的或自动取的）；都没有时 null */
+  const curName = () => { const cw = curEntry(); return (cw && cw.name) || autoName() || null; };
+  const curTitle = () => { const cw = curEntry(); return curName() || `${kindName(state.paper, state.mode)} · ${dayOf(cw && (cw.created || cw.updated))}`; };
   function ago(t) {
     const d = Date.now() / 1000 - (t || 0);
     if (d < 60) return '刚刚';
@@ -1419,7 +1429,13 @@
   }
   async function loadWorks() {
     const r = await api('GET', 'projects');
-    if (r.status === 200) works = r.json;
+    if (r.status === 200) {
+      works = r.json; dupDay = new Set();
+      const seen = {};
+      for (const w of works.projects.concat(works.trash)) if (!w.name && !w.auto) { const k = workTitle(w); (seen[k] = seen[k] || []).push(w.id); }
+      for (const ids of Object.values(seen)) if (ids.length > 1) ids.forEach((id) => dupDay.add(id));
+      updateInfo();
+    }
     return works;
   }
   const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
@@ -1434,7 +1450,7 @@
     box.innerHTML = `<div class="d-thumb" id="dThumb"></div>
       <div class="d-cal-info">
         <small>正在编辑</small>
-        <b>${esc(cw ? workTitle(cw) : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
+        <b class="w-name"${syncUid && sync.pid ? ' role="button" tabindex="0" title="点一下改名"' : ''}>${esc(syncUid ? curTitle() : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
         <span>${esc(P.name)} · ${ps.length} 页</span>
         <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
       </div>`;
@@ -1517,13 +1533,34 @@
     if (t0) await applyTemplate(t0);
     toast('新的一份，从这里开始', 3000);
   }
+  /** 改名：名字原地变成输入框，回车或点别处保存，Esc 取消；清空就回到自动名字 */
+  function startRename(b, id) {
+    const w = works && works.projects.find((x) => x.id === id); if (!w || b.dataset.editing) return;
+    b.dataset.editing = '1';
+    const inp = document.createElement('input'); inp.type = 'text'; inp.className = 'w-name-in'; inp.maxLength = 30;
+    inp.value = w.name || ''; inp.placeholder = workTitle({ ...w, name: '' });
+    const inShelf = !!b.closest('.w-open');
+    if (inShelf) { b.hidden = true; b.closest('.w-open').after(inp); } else b.replaceWith(inp);
+    inp.focus(); inp.select();
+    let done = false;
+    const finish = async (save) => {
+      if (done) return; done = true;
+      const name = inp.value.trim();
+      if (save && name !== (w.name || '')) {
+        w.name = name; // 先显示新名字，再存进云端
+        api('POST', `project/rename?id=${id}`, { name }).then((r) => { if (r.status !== 200) toast('改名没保存上，请稍后再试'); });
+      }
+      if (drawerOn()) renderWorks(false); updateInfo();
+    };
+    inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); finish(true); } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false); } };
+    inp.onblur = () => finish(true);
+    inp.onclick = (e) => e.stopPropagation();
+  }
   async function workAction(act, id) {
     const w = works && works.projects.find((x) => x.id === id);
     if (act === 'rename') {
-      modal('改名', `<input type="text" id="wName" maxlength="30" value="${esc(w ? w.name || workTitle(w) : '')}" placeholder="比如：给王总的台历">`,
-        [['取消', 'ghost', closeModal], ['保存', 'primary', doRename]]);
-      const inp = $('wName'); inp.focus(); inp.select(); inp.onkeydown = (e) => { if (e.key === 'Enter') doRename(); };
-      async function doRename() { const name = $('wName').value.trim(); closeModal(); await api('POST', `project/rename?id=${id}`, { name }); if (drawerOn()) renderWorks(); }
+      const b = id === sync.pid ? $('dCur') && $('dCur').querySelector('.w-name') : document.querySelector(`#works [data-id="${id}"] .w-open b`);
+      if (b) startRename(b, id);
     }
     if (act === 'copy') {
       if (id === sync.pid && !await flush()) return;
@@ -1691,7 +1728,9 @@
     d.querySelectorAll('[data-cancel]').forEach((b) => b.addEventListener('click', () => toggleRow(b.closest('.d-row'), false)));
     d.querySelectorAll('.eye').forEach((b) => b.addEventListener('click', () => { const i = b.previousElementSibling; const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.classList.toggle('on', show); }));
     // 我的作品：继续制作、新建、打开、⋯（改名 / 复制 / 删除）、回收站
+    d.onkeydown = (e) => { const nm = e.target.closest && e.target.closest('#dCur .w-name[role="button"]'); if (nm && e.key === 'Enter') { e.preventDefault(); startRename(nm, sync.pid); } };
     d.onclick = (e) => { // 面板每次打开都重画内容，这里用赋值，不会重复绑定
+      const nm = e.target.closest('#dCur .w-name[role="button"]'); if (nm) return startRename(nm, sync.pid);
       const b = e.target.closest('button'); if (!b || !d.contains(b)) return;
       const it = b.closest('[data-id]'); const id = it && it.dataset.id;
       if (b.dataset.act === 'close') return closeDrawer();
@@ -1986,6 +2025,7 @@
   async function afterLogin() {
     enterEditor();
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
+    loadWorks().catch(() => {}); // 作品名用在画面标题和导出文件名上
     if (drawerOn()) renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
@@ -2021,7 +2061,8 @@
   const closeModal = () => { $('modal').hidden = true; };
   $('modal').addEventListener('click', (e) => { if (e.target === $('modal') && !busy) closeModal(); });
 
-  const workName = () => `${state.year}年${state.mode === 'set' ? '台历' : '年历'}_${L.PAPERS[state.paper].name.replace(/\s·\s/g, '')}`;
+  // 导出文件名：用作品名（发给印厂时几个客户的文件不会混）；没有名字时照旧「2027年台历_横版台历」
+  const workName = () => { const nm = syncUid ? curName() : null; return nm ? nm.replace(/[\\/:*?"<>|\s·]+/g, '_').replace(/^_+|_+$/g, '') || 'calendar' : `${state.year}年${state.mode === 'set' ? '台历' : '年历'}_${L.PAPERS[state.paper].name.replace(/\s·\s/g, '')}`; };
   async function ensureExportUrls(ps) {
     for (const r of [...ps.map((pg) => resolveImg(pg.key)), logoRec(), qrRec()]) if (r && !r.exportUrl) r.exportUrl = await X.blobToDataUrl(r.blob);
   }

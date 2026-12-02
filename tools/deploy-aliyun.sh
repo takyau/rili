@@ -20,6 +20,7 @@ if [ "${1:-}" = "setup" ]; then
   exit 0
 fi
 
+for f in js/*.js js/data/*.js sw.js; do node --check "$f" || { echo "$f 有语法错误，已停止发布"; exit 1; }; done
 node tools/verify.mjs > /dev/null || { echo '校验未通过，已停止发布'; exit 1; }
 python3 -m py_compile server/rili_api.py
 REL=$(date +%Y%m%d%H%M%S)

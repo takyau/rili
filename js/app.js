@@ -1697,12 +1697,22 @@
   const isPro = () => loggedIn() && PLAN.plan === 'pro';
   async function loadPlan() {
     if (!loggedIn()) { PLAN = { plan: 'free', until: null, uid: null }; syncers.forEach((f) => f()); renderAll(); return; }
-    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid, pay: r.json.pay || null }; syncers.forEach((f) => f()); renderAll(); } } catch (e) { /* 网络不通：按免费处理 */ }
+    try { const r = await api('GET', 'plan'); if (r.status === 200 && r.json) { PLAN = { plan: r.json.plan, until: r.json.until, uid: r.json.uid, pay: r.json.pay || null }; syncers.forEach((f) => f()); renderAll(); if ($('dPro')) renderPro(); } } catch (e) { /* 网络不通：按免费处理 */ }
   }
   /** 渲染用的署名：会员按设置；免费用户一律印 UBAI 署名 */
   function creditCtx() {
     if (!isPro() || state.credit.mode === 'ubai') return {};
     return { credit: state.credit.mode === 'own' ? state.credit.text.trim() : '' };
+  }
+  /** 个人中心里的会员一行：免费 →「开通会员 · 99 元 / 年」；会员 →「会员 · 到 某年某月某日」，点了续费一年 */
+  function renderPro() {
+    const box = $('dPro'); if (!box) return;
+    const on = !!(PLAN.pay && PLAN.pay.on), pro = isPro();
+    box.hidden = !on && !pro;
+    $('dProLb').textContent = pro ? '会员' : '开通会员';
+    $('dProVal').textContent = pro ? `到 ${cnDate(PLAN.until)}${on ? ' · 续费' : ''}` : on ? `${yuan(PLAN.pay.price)} 元 / 年` : '';
+    box.classList.toggle('is-pro', pro);
+    $('dProBtn').onclick = () => { if (!on) return; closeDrawer(); setTimeout(() => payDialog(), 260); };
   }
   /** 免费用户点「不印 / 我的署名」：开通会员。want = 付完款直接切到用户刚才点的那一项 */
   function proDialog(want) {
@@ -1721,9 +1731,9 @@
   const cnDate = (d) => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y} 年 ${m} 月 ${dd} 日` : ''; };
   async function payDialog(want) {
     const price = PLAN.pay.price;
-    modal('开通会员', `<div class="pay-card">
+    modal(isPro() ? '续费会员' : '开通会员', `<div class="pay-card">
         <div class="pay-price"><b>${yuan(price)}</b><span>元 / 年</span></div>
-        <p class="pay-perk">月历页不印署名，或换成你自己的</p>
+        <p class="pay-perk">${isPro() ? `现在到 ${cnDate(PLAN.until)}，续费后再加一年` : '月历页不印署名，或换成你自己的'}</p>
         <div class="pay-qr" id="payQr"><i class="pay-wait" aria-hidden="true"></i></div>
         <p class="pay-tip" id="payTip">${mobileUI() ? '截图后，用微信「扫一扫」从相册识别' : '微信扫一扫，付款后自动开通'}</p>
       </div>`, [['以后再说', 'ghost', closeModal]]);
@@ -1749,7 +1759,7 @@
     const box = $('payQr'); if (!box) return;
     box.classList.add('done');
     const seal = document.createElement('i'); seal.className = 'gift-seal pay-seal'; seal.textContent = '会员'; box.append(seal);
-    const tip = $('payTip'); tip.classList.add('ok'); tip.textContent = `已开通 · 到 ${cnDate(until)}`;
+    const tip = $('payTip'); tip.classList.add('ok'); tip.textContent = `${isPro() ? '已续费' : '已开通'} · 到 ${cnDate(until)}`;
     const acts = $('modalActions'); if (acts) acts.style.visibility = 'hidden';
     await loadPlan();
     if (want && want !== 'ubai' && isPro()) { state.credit = { ...state.credit, mode: want }; onChange('credit'); syncers.forEach((f) => f()); }
@@ -1780,6 +1790,7 @@
    * 称呼、密码在面板里原地展开编辑；保存状态、我的台历一目了然。 */
   let projectsTotal = null;
   const ICON = {
+    vip: '<svg viewBox="0 0 24 24"><path d="M4 8.5l4 3.5 4-6 4 6 4-3.5-1.6 9.5H5.6z"/><path d="M6 20.5h12"/></svg>',
     tpl: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M3.5 9.5h17M8 2.8v3.4M16 2.8v3.4"/></svg>',
     user: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.6 4.2-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></svg>',
     mail: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="M4 7l8 6 8-6"/></svg>',
@@ -1813,6 +1824,7 @@
         <div class="w-acts" id="wActs" hidden><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制</button><button type="button" data-wact="gift">送一份</button><button type="button" data-wact="del">删除</button></div>
         <div class="trash" id="trashList" hidden></div>
       </div>
+      <div class="d-list d-pro" id="dPro" hidden><div class="d-row"><button class="d-head" type="button" id="dProBtn"><span class="ic">${ICON.vip}</span><span class="lb" id="dProLb">开通会员</span><span class="val" id="dProVal"></span><span class="cv">${ICON.chev}</span></button></div></div>
       <p class="d-sec">账号</p>
       <div class="d-list">
         <div class="d-row" data-row="name">
@@ -1842,7 +1854,7 @@
       </div>
       <button class="d-out" type="button" data-act="out"><span class="ic">${ICON.out}</span>退出登录</button>
       <p class="d-foot">日历工房 · UBAI 构建部 × UBAI 飞脚制作部</p>`;
-    renderCur(); renderWorks(!!syncUid);
+    renderCur(); renderWorks(!!syncUid); renderPro();
     const showProj = (c) => { if (c > 0) { $('dProj').hidden = false; $('dProjN').textContent = `${c} 个`; } };
     if (projectsTotal !== null) showProj(projectsTotal);
     else if (A) A.api('summary').then((j) => { if (j && j._code === 200) { projectsTotal = j.total || 0; showProj(projectsTotal); } });

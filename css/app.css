@@ -1445,3 +1445,9 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 button.pro-tag { background: none; font: inherit; font-size: 17px; cursor: pointer; transition: background .15s, opacity .15s; }
 button.pro-tag:not(.on):hover { background: rgba(201,149,74,.12); opacity: 1; }
 button.pro-tag.on { cursor: default; }
+
+/* 个人中心：会员一行，香槟金点缀 */
+.d-pro .d-head .ic { background: linear-gradient(135deg, #f6dfae, #e2b56a); color: #7b1a2c; }
+.d-pro .d-head .lb { color: var(--wine-1); font-weight: 600; letter-spacing: .08em; }
+.d-pro .d-head .val { color: #9a6b2c; }
+.d-pro.is-pro .d-head .lb { font-weight: 500; }

@@ -13,7 +13,7 @@
   const DEFAULTS = {
     year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
-    strip: { on: false, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' },
+    strip: { on: true, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' }, // 企业信息默认打开：台历一眼看得到底座、挂历看得到挂板；不要可以手动关掉
     titlePos: 'top', footL: '', footR: '', credit: { mode: 'ubai', text: '' },
     headerText: '', monthTexts: Array.from({ length: 12 }, () => ['', '']), font: 'song', theme: 'xuan', textScale: 1,
     showLunar: true, showFestivals: true, showTerms: true, showRest: true, restTint: true, guides: true,

@@ -568,7 +568,7 @@
     $('v3dNext').addEventListener('click', () => flip3d(1));
     $('v3dSpin').addEventListener('click', () => v3Spin());
     $('v3dReset').addEventListener('click', () => {
-      v3Spin(false); const o = $('v3dObj'); o.classList.add('ease'); V3.ry = -26; V3.rx = -12; v3Apply();
+      v3Spin(false); const o = $('v3dObj'); o.classList.add('ease'); V3.ry = Math.round(V3.ry / 360) * 360; V3.rx = -8; v3Apply();
       setTimeout(() => o.classList.remove('ease'), 650);
     });
     // 拖动旋转；没拖动就是点击：点当前页翻到下一页

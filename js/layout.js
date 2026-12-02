@@ -24,7 +24,7 @@
     deskB: { name: '银行款台历', w: 240, h: 140, kind: 'desk', bindSafe: 13, note: '银行、企业常用' },
     desk10: { name: '10 寸台历', w: 254, h: 190, kind: 'desk', bindSafe: 14, note: '大号横版台历（10 寸，254×190）' },
     wallA3: { name: 'A3 挂历', w: 297, h: 420, kind: 'wall', bindSafe: 16, note: '主流商务挂历' },
-    wallXL: { name: '超大挂历', w: 420, h: 570, kind: 'wall', bindSafe: 18, note: '超大款挂历（420×570），客厅、办公室' },
+    wallXL: { name: '大挂历', w: 420, h: 570, kind: 'wall', bindSafe: 18, note: '大挂历（420×570），客厅、办公室' },
     // 福牌挂历（大六开）：上牌福牌 + 12 张月历订在下牌上 + 下牌广告位。成品约 42×76 厘米（银行采购规格），内页尺寸以印厂为准
     wallFu: { name: '福牌挂历', w: 420, h: 390, kind: 'wall', fu: true, bindSafe: 15, note: '银行、企业常用：成品约 42×76 厘米（上牌 27 + 内页 39 + 下牌广告 10），以印厂为准' },
     wallA4: { name: 'A4 挂历', tag: '家用打印', w: 210, h: 297, kind: 'wall', bindSafe: 15, note: '家用打印机可直接打印' },

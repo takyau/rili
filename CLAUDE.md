@@ -16,7 +16,7 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 
 ## Backups
 - Daily at 03:30 the server runs `/srv/rili-api/backup.sh` (from `server/backup.sh`, installed by `/etc/cron.d/rili-backup`). It writes `/var/backups/rili/rili-YYYYMMDD.tar.gz`, keeps 14 days, and logs to `backup.log`. The restore command is in the script header.
-- These backups stay on the same server. An off-site copy has not been set up.
+- Off-site copy: after each backup, `server/oss_put.py` uploads it to Alibaba Cloud OSS (cn-hangzhou, internal endpoint) as `rili/rili-YYYYMMDD.tar.gz`, if `/etc/rili/oss.json` exists. Set it up with `sh tools/oss-setup.sh`. The AccessKey only allows `oss:PutObject` on `<bucket>/rili/*`. Results are in `backup.log`.
 
 ## Account service
 - Registration, login and accounts use the shared UBAI account service in GitHub `takyau/ubai-home` (source in `account/source/`, locally at `~/Projects/ubai-home`).

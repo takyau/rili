@@ -271,6 +271,10 @@
    * 用正片叠底（multiply）：白底标志在浅色纸上不露白框。
    */
   const LOGO_H = { '小台历': 7, '台历 · A5': 8, 'A4 · 方形': 10, 'A3': 13, '挂历': 18, '大日历': 24 };
+  /** 标志大小：标准 / 大一点（会员和免费都能选）。大一点 = 标志区高 1.35 倍、可用宽度也放宽，版面其余部分自动让位 */
+  const logoBig = (s) => s && s.logoSize === 'large';
+  const logoHOf = (s, tier) => (LOGO_H[tier.name] || 8) * (logoBig(s) ? 1.35 : 1);
+  const logoWOf = (s) => (logoBig(s) ? 0.48 : 0.38);
   function logoFit(lg, maxH, maxW) {
     if (!lg || !lg.w || !lg.h || maxH <= 0 || maxW <= 0) return null;
     const k = Math.min(maxH / lg.h, maxW / lg.w);
@@ -285,7 +289,7 @@
   function headerRow(B, s, ctx, cal, meta, minPt, lh) {
     const header = (s.headerText || '').trim();
     const lg = ctx.logo && ctx.logo();
-    const box = lg ? logoFit(lg, lh, cal.w * 0.38) : null;
+    const box = lg ? logoFit(lg, lh, cal.w * logoWOf(s)) : null;
     if (!header && !box) return 0;
     const h = Math.max(header ? meta * 2.8 : 0, box ? box.h + meta * 1.1 : 0);
     if (box) drawLogo(B, lg, ctx, cal.x + cal.w - box.w, cal.y, box);
@@ -353,9 +357,9 @@
     }
     // —— 标志（左）：白色衬板高约二维码的 0.72，标志在衬板里留 14% 边 ——
     let left = m;
-    const plateH = Math.min(q * 0.72, box.h + pad * 0.9);
+    const plateH = Math.min(q * (logoBig(s) ? 0.86 : 0.72), box.h + pad * 0.9);
     const lp = plateH * 0.14;
-    const lb = logo ? logoFit(logo, plateH - 2 * lp, W * 0.2) : null;
+    const lb = logo ? logoFit(logo, plateH - 2 * lp, W * (logoBig(s) ? 0.27 : 0.2)) : null;
     if (lb) {
       const pw = lb.w + 2 * lp, py = cy - plateH / 2;
       plate(m, py, pw, plateH, plateH * 0.08);
@@ -576,8 +580,8 @@
     const meta = pt(T.meta) * up;
     const header = (s.headerText || '').trim();
     const logoRec = ctx.logo && ctx.logo();
-    const logoH = LOGO_H[tier.name] || 8;
-    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    const logoH = logoHOf(s, tier);
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * logoWOf(s)) : null;
     const headerH = Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
     const stackH = (t1) => t1 * 1.42 + meta * 2.5;
     const needCell = pt(T.date[0]) * 0.74 + pt(T.sub[0]) * 1.45 + 2.4;
@@ -845,8 +849,8 @@
     const header = (s.headerText || '').trim();
     const logoRec = ctx.logo && ctx.logo();
     const meta = pt(T.meta);
-    const logoH = LOGO_H[tier.name] || 8;
-    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    const logoH = logoHOf(s, tier);
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * logoWOf(s)) : null;
     const headerH = Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
     if (headerH) { headerRow(B, s, ctx, cal, meta, T.meta, logoH); cal = { ...cal, y: cal.y + headerH, h: cal.h - headerH }; }
     const gap = clamp(Math.min(W, H) * 0.04, 6, 18);
@@ -908,8 +912,8 @@
     const header = (s.headerText || '').trim();
     const meta = pt(T.meta);
     const logoRec = ctx.logo && ctx.logo();
-    const logoH = LOGO_H[tier.name] || 8;
-    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * 0.38) : null;
+    const logoH = logoHOf(s, tier);
+    const logoBox = logoRec ? logoFit(logoRec, logoH, cal.w * logoWOf(s)) : null;
     // yearMode = 'inline'：标志与页眉文字放在标题行右侧（不占高度）；'above'：单独占一行（不放标志时的原版式）
     const inline = !!(header || logoBox) && ctx.yearMode === 'inline';
     const headerH = inline ? 0 : Math.max(header ? meta * 2.8 : 0, logoBox ? logoBox.h + meta * 1.1 : 0);
@@ -965,7 +969,7 @@
       const hIn = header && !hdrBottom;
       const hdrW = hIn ? emWidth(header, 0.3) * meta : 0;
       const hdrH = hIn ? meta * 1.6 : 0;
-      const lb = logoBox ? logoFit(logoRec, Math.min(logoH, blockH - hdrH - (hIn ? meta * 0.5 : 0)), Math.min(room, cal.w * 0.38)) : null;
+      const lb = logoBox ? logoFit(logoRec, Math.min(logoH, blockH - hdrH - (hIn ? meta * 0.5 : 0)), Math.min(room, cal.w * logoWOf(s))) : null;
       if ((logoBox || hIn) && room < meta * 4) inlineOk = false;
       else if (logoBox && (!lb || lb.h < Math.min(logoH, 5))) inlineOk = false;
       else {
@@ -1093,7 +1097,7 @@
     const credit = ''; // 封面不印署名（署名在月历页），保持干净
     const cSize = pt(T.legend), cReserve = credit ? cSize * 3 : 0;
     const logoRec = ctx.logo && ctx.logo();
-    let logoBox = logoRec ? logoFit(logoRec, (LOGO_H[tierFor(W, H).name] || 8) * 1.6, cal.w * 0.6) : null;
+    let logoBox = logoRec ? logoFit(logoRec, logoHOf(s, tierFor(W, H)) * 1.6, cal.w * (logoBig(s) ? 0.72 : 0.6)) : null;
     let logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
     let t1, stack;
     for (let i = 0; i < 20; i++) {
@@ -1105,7 +1109,7 @@
     }
     if (logoBox && stack + cReserve + logoR > cal.h) { // 实在放不下：标志缩小，太小就不放封面
       const room = cal.h - stack - cReserve - meta * 1.5;
-      logoBox = room >= 4 ? logoFit(logoRec, room, cal.w * 0.6) : null;
+      logoBox = room >= 4 ? logoFit(logoRec, room, cal.w * (logoBig(s) ? 0.72 : 0.6)) : null;
       logoR = logoBox ? logoBox.h + meta * 1.5 : 0;
       if (!logoBox) B.report.logoDropped = true;
     }

@@ -85,14 +85,14 @@ for (const paper of papers) for (const orient of ['auto']) for (const imgPos of 
 const LOGOS = { 横长: { w: 1600, h: 400 }, 方形: { w: 800, h: 800 }, 竖长: { w: 500, h: 900 } };
 let logoChecked = 0; const logoProblems = []; const headerDropped = [];
 for (const paper of papers) for (const imgPos of ['none', 'top', 'left', 'bottom', 'right']) for (const imgFull of [false, true]) for (const mode of ['set', 'yearOne'])
-  for (const [shape, dim] of Object.entries(LOGOS)) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) {
-    const s = { ...base, paper, imgPos, imgFull, mode, year: 2027, headerText };
+  for (const [shape, dim] of Object.entries(LOGOS)) for (const headerText of ['', '星征程 · 气源稳行，岁岁相伴']) for (const logoSize of ['std', 'large']) {
+    const s = { ...base, paper, imgPos, imgFull, mode, year: 2027, headerText, logoSize };
     const lg = () => ({ ...dim, previewUrl: 'x', exportUrl: 'x' });
     const pages = mode === 'yearOne' ? [{ kind: 'year' }] : [{ kind: 'cover' }, ...Array.from({ length: 12 }, (_, i) => ({ kind: 'month', month: i + 1 }))];
     for (const pg of pages) {
       const r = L.renderPage(s, pg, { image: fakeImg, logo: lg, collect: true });
       logoChecked++;
-      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}|${shape}${headerText ? '+页眉' : ''}`;
+      const where = `${L.PAPERS[paper].name}|${imgPos}${imgFull ? '铺满' : ''}|${pg.kind === 'month' ? pg.month + '月' : pg.kind}|${shape}${headerText ? '+页眉' : ''}${logoSize === 'large' ? '|大标志' : ''}`;
       if (r.report.violations.length) { logoProblems.push(`${where} 文字越界/过小：${r.report.violations[0].str}`); continue; }
       const g = r.report.logo;
       if (!g) { if (!r.report.logoDropped) logoProblems.push(`${where} 标志没有画出`); continue; }

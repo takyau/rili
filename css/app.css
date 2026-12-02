@@ -1525,3 +1525,6 @@ button.pro-tag.on { cursor: default; }
 .d-cal-acts .btn.is-new::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(246,223,174,.55) 50%, transparent 70%) -120% 0 / 220% 100% no-repeat; animation: gtSheen 4.5s ease-in-out 1s infinite; pointer-events: none; }
 @keyframes gtSheen { 0%, 60% { background-position: -120% 0; } 85%, 100% { background-position: 220% 0; } }
 @media (prefers-reduced-motion: reduce) { .d-cal-acts .btn.is-new::after { animation: none; } }
+/* 标志大小：标志右边一个小小的两段开关，只在放了标志后出现 */
+.logo-row .logo-size { margin: 12px 0 0; }
+.logo-row .logo-size[hidden] { display: none; }

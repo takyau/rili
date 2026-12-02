@@ -11,7 +11,7 @@
   /* ================= 设置与旧缓存清理 ================= */
   const RECOMMEND = { deskL: ['left', 0.42], deskB: ['left', 0.4], deskS: ['left', 0.42], deskSq: ['top', 0.45], deskP: ['top', 0.45], desk10: ['left', 0.42], wallXL: ['top', 0.45], wallA4: ['top', 0.45], wallA3: ['top', 0.45], wallFu: ['top', 0.45] };
   const DEFAULTS = {
-    year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows',
+    year: 2027, mode: 'set', duplex: false, bimonth: false, page: 0, paper: 'deskL', weekStart: 1, margin: 10, grid: 'rows', logoSize: 'std',
     imgPos: 'left', imgRatio: 0.42, imgFull: false,
     strip: { on: true, size: 'std', style: 'wine', name: '', slogan: '', phone: '', addr: '' }, // 企业信息默认打开：台历一眼看得到底座、挂历看得到挂板；不要可以手动关掉
     titlePos: 'top', footL: '', footR: '', credit: { mode: 'ubai', text: '' },
@@ -206,7 +206,7 @@
       $('pagesSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === cur));
       $('pagesHint').textContent = opts.find(([v]) => v === cur)[2];
     });
-    segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid');
+    segment('imgPos', 'imgPos'); segment('font', 'font'); segment('titlePos', 'titlePos'); segment('weekStart', 'weekStart', Number); segment('grid', 'grid'); segment('logoSize', 'logoSize');
 
     // 滑杆：走过的部分涂成酒红（--p）
     const paint = (el) => el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%');
@@ -659,7 +659,7 @@
 
   function syncLogo() {
     const r = images.logo;
-    $('logoPrev').hidden = !r; $('logoDel').hidden = !r;
+    $('logoPrev').hidden = !r; $('logoDel').hidden = !r; $('logoSize').hidden = !r;
     $('logoAddTxt').textContent = r ? '' : '企业标志';
     $('logoAdd').classList.toggle('has', !!r); $('logoAdd').setAttribute('aria-label', r ? '更换企业标志' : '上传企业标志');
     if (r) $('logoImg').src = r.previewUrl;

@@ -14,6 +14,10 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 - Needs the SSH host alias `ubai-aliyun` pointing at the Alibaba Cloud server.
 - **After changing front-end files**: bump the `?v=` number in `index.html` and `sw.js` together with the `CACHE` name in `sw.js` (`rili-vNN`).
 
+## Backups
+- Daily at 03:30 the server runs `/srv/rili-api/backup.sh` (from `server/backup.sh`, installed by `/etc/cron.d/rili-backup`). It writes `/var/backups/rili/rili-YYYYMMDD.tar.gz`, keeps 14 days, and logs to `backup.log`. The restore command is in the script header.
+- These backups stay on the same server. An off-site copy has not been set up.
+
 ## Account service
 - Registration, login and accounts use the shared UBAI account service in GitHub `takyau/ubai-home` (source in `account/source/`, locally at `~/Projects/ubai-home`).
 - Release it with `bash account/deploy/deploy.sh` (commit first). Release the homepage with `bash deploy/deploy.sh prod`.

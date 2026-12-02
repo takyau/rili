@@ -1255,26 +1255,45 @@
   window.addEventListener('online', () => { if (syncUid && sync.dirty) push(); });
   window.addEventListener('beforeunload', (e) => { if (syncUid && (sync.dirty || pushing)) { e.preventDefault(); e.returnValue = ''; } });
   /** 从账号载入台历（换设备、或别的设备上改过） */
-  async function pull(p, doneMsg = '已载入你账号里的台历') {
+  /** 按云端记录取回一张图（自己的照片从账号取，示范照片从网站取，国风配图按参数重画） */
+  async function loadRec(k, m) {
+    let blob, known = null;
+    if (m.kind === 'upload') { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin' }); if (!r.ok) return null; blob = await r.blob(); }
+    else if (m.kind === 'sample') { const r = await fetch(m.src); if (!r.ok) return null; blob = await r.blob(); }
+    else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: m.w, h: m.h }, 0.92, 1400); blob = pr.blob; known = { w: m.w, h: m.h, preview: pr.preview }; }
+    const rec = await makeRecord(k, blob, m.name, m.crop, known);
+    rec.origin = m.kind === 'upload' ? { kind: 'upload', hash: m.hash, type: m.type } : m.kind === 'sample' ? { kind: 'sample', src: m.src } : { kind: 'gen', seed: m.seed, month: m.month, mood: m.mood };
+    return rec;
+  }
+  /**
+   * 从账号载入一份作品（换设备、别的设备上改过、或在「我的作品」里切换）。
+   * smooth：先在后台把照片都取好，再一次换上，配一段和换尺寸一样的转场——不会先出现一本没照片的空台历。
+   */
+  async function pull(p, doneMsg = '已载入你账号里的台历', smooth = false, beforeSwap = null) {
     pulling = true;
     try {
-      setSyncState('saving', '正在从账号载入台历…');
-      state = sanitize({ ...DEFAULTS, ...p.state }); lastSig = sig();
-      for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } }
-      await DB.clear();
-      syncers.forEach((f) => f()); renderAll();
       const keys = Object.keys(p.images); let done = 0;
-      await Promise.all(keys.map(async (k) => {
-        const m = p.images[k]; let blob, known = null;
-        if (m.kind === 'upload') { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin' }); if (!r.ok) return; blob = await r.blob(); }
-        else if (m.kind === 'sample') { const r = await fetch(m.src); if (!r.ok) return; blob = await r.blob(); }
-        else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: m.w, h: m.h }, 0.92, 1400); blob = pr.blob; known = { w: m.w, h: m.h, preview: pr.preview }; }
-        const rec = await makeRecord(k, blob, m.name, m.crop, known);
-        rec.origin = m.kind === 'upload' ? { kind: 'upload', hash: m.hash, type: m.type } : m.kind === 'sample' ? { kind: 'sample', src: m.src } : { kind: 'gen', seed: m.seed, month: m.month, mood: m.mood };
-        images[k] = rec; DB.put(rec, true); done++;
-        toast(`正在载入你的台历 ${done} / ${keys.length}…`, 0);
-        if (k === curPage().key) renderMain();
-      }));
+      const dropAll = async () => { for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } } await DB.clear(); };
+      if (smooth) {
+        const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k]).catch(() => null)));
+        if (beforeSwap) await beforeSwap();
+        captureMorph();
+        await dropAll();
+        state = sanitize({ ...DEFAULTS, ...p.state }); lastSig = sig();
+        keys.forEach((k, i) => { if (recs[i]) { images[k] = recs[i]; DB.put(recs[i], true); } });
+        syncers.forEach((f) => f());
+      } else {
+        setSyncState('saving', '正在从账号载入台历…');
+        state = sanitize({ ...DEFAULTS, ...p.state }); lastSig = sig();
+        await dropAll();
+        syncers.forEach((f) => f()); renderAll();
+        await Promise.all(keys.map(async (k) => {
+          const rec = await loadRec(k, p.images[k]); if (!rec) return;
+          images[k] = rec; DB.put(rec, true); done++;
+          toast(`正在载入你的台历 ${done} / ${keys.length}…`, 0);
+          if (k === curPage().key) renderMain();
+        }));
+      }
       if (p.id) sync.pid = p.id;
       sync.version = p.version; sync.updated = p.updated; sync.dirty = false; gone = false; thumbSig = ''; saveSync();
       try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
@@ -1371,59 +1390,80 @@
     if (r.status === 200) works = r.json;
     return works;
   }
-  const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>';
-  const WACTS = '<div class="w-acts"><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制一份</button><button type="button" data-wact="del">删除</button></div>';
+  const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
   const drawerOn = () => { const w = $('acctDrawer'); return !!w && !w.hidden; };
+  let opening = false, shelfDragged = false;
   /** 账号面板顶部：正在编辑的这份（封面与页面同一套排版） */
   function renderCur() {
     const box = $('dCur'); if (!box) return;
-    const P = L.PAPERS[state.paper]; const ps = pages(); const n = photoKeys().filter((k) => k !== 'all').length;
+    const P = L.PAPERS[state.paper]; const ps = pages();
     const cw = works && works.projects.find((w) => w.id === sync.pid);
     box.dataset.id = sync.pid || '';
     box.innerHTML = `<div class="d-thumb" id="dThumb"></div>
       <div class="d-cal-info">
         <small>正在编辑</small>
         <b>${esc(cw ? workTitle(cw) : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
-        <span>${esc(P.name)} · ${ps.length} 页${n ? ` · ${n} 张配图` : ''}</span>
+        <span>${esc(P.name)} · ${ps.length} 页</span>
         <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
-      </div>${WACTS}`;
+      </div>`;
     try {
       const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
       const k = Math.min(96 / r.size.tw, 120 / r.size.th);
       const t = $('dThumb'); t.style.width = Math.round(r.size.tw * k) + 'px'; t.style.height = Math.round(r.size.th * k) + 'px'; t.innerHTML = r.svg;
     } catch (e) { /* ignore */ }
   }
-  /** 账号面板里的其他作品：最多先列 4 份，其余点「全部」展开 */
+  /** 我的作品：一排封面，左右滑动；第一张是「新建」。字只有作品名 */
   async function renderWorks(fetchList = true) {
     const box = $('works'); if (!box) return;
-    if (!syncUid) { $('dWorksN').parentNode.hidden = true; return; }
+    if (!syncUid) { $('dWorks').hidden = true; return; }
     if (fetchList || !works) { try { await loadWorks(); } catch (e) { /* 断网：沿用上次的列表 */ } }
     if (!works || !$('works')) return;
-    renderCur();
+    renderCur(); hideActs();
     const others = works.projects.filter((w) => w.id !== sync.pid);
-    $('dWorksN').textContent = `我的作品 · ${works.projects.length || 1} 份`;
-    const all = box.classList.contains('all') || others.length <= 5;
-    const shown = all ? others : others.slice(0, 4);
-    box.innerHTML = shown.map((w) => `<div class="w-item" data-id="${w.id}">
-        <button type="button" class="w-open"><span class="w-th">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><span class="w-t"><b>${esc(workTitle(w))}</b><small>${ago(w.updated)}</small></span></button>
-        <button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>${WACTS}
-      </div>`).join('') + (all ? '' : `<button type="button" class="w-all" id="worksAll">全部 ${others.length} 份</button>`);
-    box.hidden = !others.length;
-    const tr = $('worksTrash');
-    tr.hidden = !works.trash.length;
-    tr.querySelector('summary').textContent = `回收站 · ${works.trash.length}`;
-    $('trashList').innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span><b>${esc(workTitle(w))}</b><small>${Math.max(1, 30 - Math.floor((Date.now() / 1000 - w.deleted) / 86400))} 天后清除</small></span><button type="button" class="btn small ghost" data-wact="restore">恢复</button></div>`).join('');
+    $('dWorksN').textContent = works.projects.length > 1 ? works.projects.length : '';
+    const keep = box.scrollLeft;
+    box.innerHTML = `<button type="button" class="sh-new" id="worksNew" aria-label="新建一份作品"><span class="sh-cover"><i aria-hidden="true"></i></span><b>新建</b></button>`
+      + others.map((w) => `<div class="sh-item" data-id="${w.id}">
+        <button type="button" class="w-open" title="${esc(workTitle(w))}"><span class="sh-cover">${w.thumb ? `<img src="${w.thumb}" alt="" draggable="false">` : ''}</span><b>${esc(workTitle(w))}</b></button>
+        <button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>
+      </div>`).join('');
+    box.scrollLeft = keep;
+    // ⋯ 贴在每张封面自己的右上角（封面有横有竖，高低不一）
+    box.querySelectorAll('.sh-item img').forEach((im) => {
+      const place = () => { const m = im.closest('.sh-item').querySelector('.w-more'); m.style.top = (im.parentNode.clientHeight - im.offsetHeight - 10) + 'px'; m.style.right = ((96 - im.offsetWidth) / 2 - 10) + 'px'; };
+      if (im.complete) place(); else im.onload = place;
+    });
+    const tt = $('trashT'); tt.hidden = !works.trash.length; tt.textContent = `回收站 ${works.trash.length}`;
+    const tl = $('trashList');
+    if (!works.trash.length) tl.hidden = true;
+    tl.innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span class="sh-cover">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><b>${esc(workTitle(w))}</b><button type="button" class="btn small ghost" data-wact="restore">恢复</button></div>`).join('');
   }
-  async function openWork(id, stay) {
+  /** ⋯：在封面下方展开「改名 · 复制 · 删除」，选中的封面描一圈金边；再点一次收起 */
+  function hideActs() { const a = $('wActs'); if (a) a.hidden = true; document.querySelectorAll('#dBody .sel').forEach((x) => x.classList.remove('sel')); }
+  function toggleActs(it) {
+    const a = $('wActs'); const same = !a.hidden && a.dataset.id === it.dataset.id;
+    hideActs(); if (same) return;
+    a.dataset.id = it.dataset.id; it.classList.add('sel');
+    // 正在编辑的那张卡片下方 / 书架下方
+    (it.id === 'dCur' ? it.after(a) : $('works').after(a)); a.hidden = false;
+  }
+  async function openWork(id, stay, card) {
+    if (opening) return;
     if (id === sync.pid) { closeDrawer(); return; }
-    if (!await flush()) return;
-    if (!stay) closeDrawer();
-    toast('正在打开…', 0);
-    const g = await api('GET', `project?id=${id}`);
-    if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
-    const w = works && works.projects.find((x) => x.id === id);
-    await pull(g.json.project, `已打开「${workTitle(w || g.json.project)}」`);
-    if (drawerOn()) renderWorks(false);
+    opening = true;
+    try {
+      if (!await flush()) return;
+      if (card) card.classList.add('loading');
+      const g = await api('GET', `project?id=${id}`);
+      if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
+      const w = works && works.projects.find((x) => x.id === id);
+      if (stay) await pull(g.json.project, `已打开「${workTitle(w || g.json.project)}」`, true);
+      else {
+        // 先在后台取好照片（封面上转一圈金线），再收起面板、换上新作品（和换尺寸同一段转场）
+        await pull(g.json.project, '', true, async () => { closeDrawer(); await sleep(260); });
+      }
+      if (drawerOn()) renderWorks(false);
+    } finally { opening = false; if (card) card.classList.remove('loading'); }
   }
   async function newWork() {
     if (!await flush()) return;
@@ -1431,7 +1471,7 @@
     const blank = sanitize(null);
     const c = await api('POST', 'projects', { state: blank, images: {}, name: '' });
     if (c.status !== 200) { toast((c.json && c.json.error) || '新建失败，请稍后再试'); return; }
-    pulling = true;
+    pulling = true; captureMorph();
     for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } }
     await DB.clear();
     state = blank; lastSig = sig();
@@ -1439,7 +1479,7 @@
     pulling = false;
     syncers.forEach((f) => f()); renderAll();
     if (TPL[0]) await applyTemplate(TPL[0]); // 先给一本好看的样子，再换照片、换尺寸
-    toast('已新建一份作品', 3000);
+    toast('新的一份，从这里开始', 3000);
   }
   async function workAction(act, id) {
     const w = works && works.projects.find((x) => x.id === id);
@@ -1550,9 +1590,12 @@
         <div id="dChip">${syncBadge()}</div>
       </header>
       <section class="d-cal" id="dCur"></section>
-      <p class="d-sec d-sec-row"><span id="dWorksN">我的作品</span><button type="button" class="d-new" id="worksNew">＋ 新建</button></p>
-      <div class="d-list d-works" id="works" hidden></div>
-      <details class="works-trash" id="worksTrash" hidden><summary>回收站</summary><div id="trashList"></div></details>
+      <div class="d-works" id="dWorks">
+        <p class="d-sec d-sec-row"><span>我的作品<i id="dWorksN"></i></span><button type="button" class="d-trash-t" id="trashT" hidden></button></p>
+        <div class="shelf" id="works"></div>
+        <div class="w-acts" id="wActs" hidden><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制</button><button type="button" data-wact="del">删除</button></div>
+        <div class="trash" id="trashList" hidden></div>
+      </div>
       <p class="d-sec">账号</p>
       <div class="d-list">
         <div class="d-row" data-row="name">
@@ -1616,12 +1659,23 @@
       const b = e.target.closest('button'); if (!b || !d.contains(b)) return;
       const it = b.closest('[data-id]'); const id = it && it.dataset.id;
       if (b.dataset.act === 'close') return closeDrawer();
+      if (shelfDragged) return;
       if (b.id === 'worksNew') return newWork();
-      if (b.id === 'worksAll') { $('works').classList.add('all'); return renderWorks(false); }
-      if (b.classList.contains('w-open')) return openWork(id);
-      if (b.classList.contains('w-more')) { const open = !it.classList.contains('menu'); d.querySelectorAll('.menu').forEach((x) => x.classList.remove('menu')); it.classList.toggle('menu', open); return; }
-      if (b.dataset.wact) { it.classList.remove('menu'); return workAction(b.dataset.wact, id); }
+      if (b.id === 'trashT') { const t = $('trashList'); t.hidden = !t.hidden; return; }
+      if (b.classList.contains('w-open')) { hideActs(); return openWork(id, false, it); }
+      if (b.classList.contains('w-more')) return toggleActs(it);
+      if (b.dataset.wact) { const wid = b.closest('#wActs') ? $('wActs').dataset.id : id; hideActs(); return workAction(b.dataset.wact, wid); }
     };
+    // 书架：鼠标按住左右拖、滚轮横着滚（手机用手指本来就能滑）
+    const sh = $('works');
+    if (sh) {
+      let st = null;
+      sh.onpointerdown = (e) => { if (e.pointerType !== 'mouse' || e.button) return; st = { x: e.clientX, l: sh.scrollLeft, moved: false }; shelfDragged = false; };
+      sh.onpointermove = (e) => { if (!st) return; const dx = e.clientX - st.x; if (Math.abs(dx) > 5) { st.moved = true; sh.classList.add('dragging'); } if (st.moved) sh.scrollLeft = st.l - dx; };
+      const end = () => { if (st && st.moved) { shelfDragged = true; setTimeout(() => { shelfDragged = false; }, 0); } st = null; sh.classList.remove('dragging'); };
+      sh.onpointerup = end; sh.onpointerleave = end;
+      sh.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && sh.scrollWidth > sh.clientWidth) { e.preventDefault(); sh.scrollLeft += e.deltaY; } };
+    }
     d.querySelector('[data-act="out"]').onclick = () => { closeDrawer(); logout(); };
     // 称呼
     const ni = $('dNameIn'), cnt = () => { $('dNameCnt').textContent = `${ni.value.length} / 40`; };

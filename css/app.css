@@ -1292,40 +1292,70 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .film.dragging .thumb { pointer-events: none; }
 .film { scroll-behavior: auto; } /* 拖动、惯性要即时跟手；翻页时的平滑滚动由脚本指定 */
 
-/* 我的作品（账号面板里）：正在编辑的一份在顶部卡片，其余列在下面；一个账号在云端存多份 */
+/* 我的作品（账号面板里）：顶部卡片是正在编辑的一份；下面一排封面左右滑动，第一张是「新建」；字只有作品名 */
 .d-cal { flex-wrap: wrap; }
 .d-cal .d-cal-info { flex: 1; }
 .d-cal-acts { align-items: center; }
-.d-sec-row { display: flex; align-items: center; justify-content: space-between; }
-.d-new { border: 0; background: none; padding: 4px 8px; margin-right: -8px; font: inherit; font-size: 17px; letter-spacing: .08em; color: var(--wine-1); cursor: pointer; border-radius: 999px; }
-.d-new:hover { background: rgba(123,26,44,.06); }
-.w-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; border-bottom: 1px solid var(--line); }
-.w-item:last-child, .w-item:has(+ .w-all) { border-bottom: 0; }
-.w-open { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 12px 4px 12px 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
-.w-open:hover b { color: var(--wine-1); }
-.w-th { flex: none; width: 56px; height: 44px; display: grid; place-items: center; overflow: hidden; }
-.w-th img { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 2px 6px rgba(40,20,10,.16); border-radius: 2px; }
-.w-t { display: flex; flex-direction: column; min-width: 0; }
-.w-t b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color .15s; }
-.w-t small { font-size: 17px; color: var(--faint); white-space: nowrap; }
-.w-more { width: 38px; height: 38px; margin-right: 8px; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; display: grid; place-items: center; flex: none; }
-.d-cal-acts .w-more { margin: 0 0 0 auto; }
+.d-cal-acts .w-more { margin-left: auto; }
+.d-works[hidden] { display: none; }
+.d-sec-row { display: flex; align-items: baseline; justify-content: space-between; margin-right: 26px; }
+.d-sec-row i { font-style: normal; margin-left: 10px; letter-spacing: 0; color: var(--gold-2); font-variant-numeric: tabular-nums; }
+.d-trash-t { border: 0; background: none; padding: 0; font: inherit; font-size: 17px; letter-spacing: .08em; color: var(--faint); cursor: pointer; }
+.d-trash-t:hover { color: var(--ink); }
+.d-trash-t[hidden] { display: none; }
+.shelf { display: flex; gap: 16px; overflow-x: auto; padding: 14px 26px 14px; scroll-snap-type: x proximity; scroll-padding: 0 26px; scrollbar-width: none; overscroll-behavior-x: contain; -webkit-mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); mask-image: linear-gradient(90deg, transparent, #000 22px, #000 calc(100% - 30px), transparent); }
+.shelf::-webkit-scrollbar { display: none; }
+.shelf.dragging { cursor: grabbing; scroll-snap-type: none; }
+.shelf.dragging * { pointer-events: none; }
+.sh-item, .sh-new { flex: none; width: 96px; position: relative; scroll-snap-align: start; }
+.w-open, .sh-new { display: flex; flex-direction: column; gap: 10px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.w-open { width: 100%; }
+.shelf { overflow-y: hidden; }
+.sh-cover { position: relative; height: 104px; display: flex; align-items: flex-end; justify-content: center; }
+.sh-cover img { display: block; max-width: 96px; max-height: 104px; border-radius: 2px; box-shadow: 0 6px 16px rgba(40,20,10,.16), 0 1px 2px rgba(40,20,10,.12); transition: transform .35s cubic-bezier(.2,.8,.2,1), box-shadow .35s; }
+.sh-item b, .sh-new b { display: block; font-size: 17px; font-weight: 400; line-height: 1.3; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color .2s; }
+@media (hover: hover) {
+  .w-open:hover img { transform: translateY(-5px); box-shadow: 0 14px 26px rgba(40,20,10,.2), 0 1px 2px rgba(40,20,10,.12); }
+  .w-open:hover b { color: var(--ink); }
+  .sh-item .w-more { opacity: 0; }
+  .sh-item:hover .w-more, .sh-item.sel .w-more { opacity: 1; }
+  .sh-item:hover .w-more { transform: translateY(-5px); }
+}
+.w-open:active img { transform: scale(.96); }
+/* 新建：一张虚线空白页，中间一个细细的酒红色加号 */
+.sh-new .sh-cover i { width: 74px; height: 98px; border: 1px dashed rgba(123,26,44,.4); border-radius: 2px; position: relative; transition: border-color .2s, background .2s, transform .35s cubic-bezier(.2,.8,.2,1); }
+.sh-new .sh-cover i::before, .sh-new .sh-cover i::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 1.5px; background: var(--wine-1); transform: translate(-50%, -50%); border-radius: 1px; transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+.sh-new .sh-cover i::after { transform: translate(-50%, -50%) rotate(90deg); }
+.sh-new b { color: var(--wine-1); }
+@media (hover: hover) {
+  .sh-new:hover .sh-cover i { border-color: var(--wine-1); background: rgba(123,26,44,.03); transform: translateY(-5px); }
+  .sh-new:hover .sh-cover i::before { transform: translate(-50%, -50%) rotate(90deg); }
+  .sh-new:hover .sh-cover i::after { transform: translate(-50%, -50%) rotate(180deg); }
+}
+/* ⋯：封面右上角一个小圆点按钮；选中的封面描金边 */
+.w-more { width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; display: grid; place-items: center; flex: none; transition: opacity .2s, background .2s, color .2s; }
 .w-more svg { width: 20px; height: 20px; fill: currentColor; }
-.w-more:hover, .menu .w-more { background: var(--paper); color: var(--ink); }
-.w-acts { grid-column: 1 / -1; flex-basis: 100%; display: none; gap: 6px; padding: 0 14px 12px; }
-.d-cal .w-acts { padding: 14px 0 0; }
-.menu > .w-acts { display: flex; }
-.w-acts button { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font: inherit; font-size: 17px; color: var(--sub); cursor: pointer; }
+.w-more:hover, .sel .w-more { background: var(--paper); color: var(--ink); }
+.sh-item .w-more { position: absolute; top: 0; right: 0; transition: opacity .2s, background .2s, transform .35s cubic-bezier(.2,.8,.2,1); width: 30px; height: 30px; background: rgba(255,255,255,.92); color: var(--sub); box-shadow: 0 2px 8px rgba(40,20,10,.16); }
+.sh-item .w-more svg { width: 17px; height: 17px; }
+.sh-item.sel img { box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px var(--gold-2), 0 10px 22px rgba(40,20,10,.2); }
+.d-cal.sel { box-shadow: 0 0 0 1.5px var(--gold-2), 0 12px 30px rgba(40,8,16,.12); }
+.w-acts { display: flex; gap: 8px; margin: 0 26px 14px; animation: actsIn .28s cubic-bezier(.2,.8,.2,1); }
+.d-cal + .w-acts { margin: 12px 18px 0; }
+.w-acts[hidden] { display: none; }
+.w-acts button { flex: 1; min-height: 42px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font: inherit; font-size: 17px; letter-spacing: .1em; color: var(--sub); cursor: pointer; transition: border-color .15s, color .15s; }
 .w-acts button:hover { border-color: var(--faint); color: var(--ink); }
 .w-acts button[data-wact="del"]:hover { border-color: var(--wine-1); color: var(--wine-1); }
-.w-all { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 12px; font: inherit; font-size: 17px; color: var(--sub); letter-spacing: .08em; cursor: pointer; }
-.w-all:hover { color: var(--wine-1); }
-.works-trash { margin: 4px 26px 12px; }
-.works-trash summary { cursor: pointer; color: var(--faint); font-size: 17px; letter-spacing: .16em; list-style: none; }
-.works-trash summary::-webkit-details-marker { display: none; }
-.works-trash summary::after { content: ' ›'; }
-.works-trash[open] summary::after { content: ' ‹'; }
-.w-del { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
-.w-del span { display: flex; flex-direction: column; min-width: 0; }
-.w-del b { font-weight: 400; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.w-del small { font-size: 17px; color: var(--faint); }
+@keyframes actsIn { from { opacity: 0; transform: translateY(-6px); } }
+/* 打开中：封面上一道香槟金的光从左扫到右 */
+.loading .sh-cover::after { content: ''; position: absolute; inset: auto 0 0; margin: 0 auto; width: var(--cw, 96px); height: 100%; background: linear-gradient(100deg, transparent 30%, rgba(241,210,155,.75) 50%, transparent 70%) no-repeat; background-size: 250% 100%; animation: sweep 1s linear infinite; pointer-events: none; mix-blend-mode: screen; }
+.loading img { transform: scale(.97); }
+@keyframes sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
+/* 回收站 */
+.trash { margin: 0 26px 14px; border-top: 1px solid var(--line); }
+.trash[hidden] { display: none; }
+.w-del { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.w-del .sh-cover { height: 40px; width: 40px; flex: none; align-items: center; }
+.w-del .sh-cover img { max-width: 40px; max-height: 40px; opacity: .6; box-shadow: 0 1px 4px rgba(40,20,10,.14); }
+.w-del b { flex: 1; min-width: 0; font-weight: 400; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .sh-cover img, .sh-new .sh-cover i, .w-acts { transition: none; animation: none; } .loading .sh-cover::after { animation: none; } }

@@ -1415,8 +1415,3 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .modal.leaving .modal-card > *:not(#modalBody), .modal.leaving .gift-card b, .modal.leaving .gift-card small { opacity: 0; transition: opacity .25s; }
 .who.got .av { animation: gotRing 1.2s cubic-bezier(.2,.8,.2,1); }
 @keyframes gotRing { 0% { box-shadow: 0 0 0 0 rgba(241,210,155,.95); transform: scale(1); } 25% { transform: scale(1.18); } 100% { box-shadow: 0 0 0 16px rgba(241,210,155,0); transform: scale(1); } }
-
-/* 左侧栏放不下时：底边柔和淡出（不再硬生生切掉半个按钮），滚到底就恢复；往下滚了，顶边也淡出 */
-.workspace .panel.more-below { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 64px), transparent); }
-.workspace .panel.more-above { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 40px); mask-image: linear-gradient(to bottom, transparent, #000 40px); }
-.workspace .panel.more-below.more-above { -webkit-mask-image: linear-gradient(to bottom, transparent, #000 40px, #000 calc(100% - 64px), transparent); mask-image: linear-gradient(to bottom, transparent, #000 40px, #000 calc(100% - 64px), transparent); }

@@ -1596,7 +1596,7 @@
     modal('送一份', `${giftCard(w && w.thumb, name)}
       <div class="gift-tip gift-out">
         <p class="go-main"><span>对方打开链接，</span><span>就能收下<b>一模一样</b>的一份</span></p>
-        <p class="go-sub">没账号也能收 · 你这份不动</p>
+        <p class="go-sub"><span>没账号也能收，注册后自动带入</span><span><i class="go-dot">&nbsp;·&nbsp;</i>你这份不动</span></p>
         <span class="go-clock"><svg viewBox="0 0 20 20" aria-hidden="true"><circle class="go-ring" cx="10" cy="10" r="8"/><path class="go-hand" d="M10 10V5.2"/><circle cx="10" cy="10" r="1.1"/></svg>${r.json.days} 天内有效</span>
       </div>
       <input type="text" class="gift-link" id="giftLink" readonly value="${esc(url)}">`,

@@ -1545,3 +1545,6 @@ button.pro-tag.on { cursor: default; }
 @keyframes goHand { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .go-ring { animation: none; stroke-dashoffset: 0; } .go-hand { animation: none; } }
 .gift-out .go-main > span { display: inline-block; white-space: nowrap; }
+.gift-out .go-sub > span { display: inline-block; white-space: nowrap; }
+.gift-out .go-dot { font-style: normal; }
+@media (max-width: 480px) { .gift-out .go-sub > span { display: block; } .gift-out .go-dot { display: none; } }

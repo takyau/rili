@@ -11,6 +11,8 @@
 存储：/var/lib/rili/u/<账号编号>/p/<作品编号>.json（每份作品一个文件，另有 .prev.json 备份）与 img/<sha256>（各作品共用）；
       每个账号只能读写自己的目录。旧版只有一份 project.json，第一次访问时复制进 p/ 成为第一份作品（原文件留作回滚备份）。
       删除作品先进回收站（文件里记 deleted 时间），30 天后自动清掉。
+送一份：/var/lib/rili/gifts/<链接编号>/gift.json + img/（作品当时的快照，照片用硬链接），30 天后自动清掉；
+      对方登录后「收下」，在他的账号里新建一份副本。原作品之后怎么改都不影响链接里的那份。
 会员：/var/lib/rili/members.json，{"<账号编号>": {"plan": "pro", "until": "2027-12-31", "note": "备注"}}；
       用 tools/member.sh 增删。到期日当天仍有效。前端用 GET /api/plan 查询（只查自己的）。
 注销：账号服务删除账号时调用本机 /internal/purge，日历数据一并删除（这个地址 nginx 不转发，外网访问不到）。
@@ -39,6 +41,8 @@ MAX_PROJECTS = 60                   # 每个账号最多存多少份作品（不
 TRASH_DAYS = 30                     # 回收站保留天数
 MAX_THUMB = 80 * 1024               # 作品缩略图（JPEG data URL）上限
 PID_RE = re.compile(r'^[0-9a-f]{12}$')
+GIFT_RE = re.compile(r'^[A-Za-z0-9_-]{12}$')
+GIFT_DAYS = 30                      # 「送一份」链接有效天数
 HASH_RE = re.compile(r'^[0-9a-f]{64}$')
 KEY_RE = re.compile(r'^(all|cover|year|logo|qr|m([1-9]|1[0-2]))$')
 SAMPLE_RE = re.compile(r'^img/samples/[a-z0-9-]{1,40}\.jpg$')
@@ -327,6 +331,89 @@ class Store:
 
     def purge(self, uid):
         shutil.rmtree(self.udir(uid), ignore_errors=True)
+        try:  # 注销账号：他送出去、还没过期的链接一并删掉
+            for e in os.scandir(self.gdir()):
+                g = self._read(os.path.join(e.path, 'gift.json'))
+                if g and g.get('from') == int(uid):
+                    shutil.rmtree(e.path, ignore_errors=True)
+        except FileNotFoundError:
+            pass
+
+    # ------------------------------------------------ 送一份
+    def gdir(self, token=None):
+        d = os.path.join(self.base, 'gifts')
+        if token is None:
+            return d
+        if not GIFT_RE.match(token or ''):
+            raise ApiError(404, '链接不对')
+        return os.path.join(d, token)
+
+    @staticmethod
+    def _link(src, dst):
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        if os.path.exists(dst):
+            return
+        try:
+            os.link(src, dst)  # 同一块盘：不占额外空间
+        except OSError:
+            shutil.copyfile(src, dst)
+
+    def _gift_prune(self):
+        d = self.gdir()
+        try:
+            for e in os.scandir(d):
+                g = self._read(os.path.join(e.path, 'gift.json'))
+                if not g or g.get('created', 0) < now() - GIFT_DAYS * 86400:
+                    shutil.rmtree(e.path, ignore_errors=True)
+        except FileNotFoundError:
+            pass
+
+    def gift_create(self, uid, pid, name, sender):
+        self._gift_prune()
+        with lock_for(uid):
+            pr = self._read(self.path(uid, pid))
+            if not pr or pr.get('deleted'):
+                raise ApiError(404, '这份作品不存在')
+            token = secrets.token_urlsafe(9)
+            tmp = self.gdir(token) + '.tmp'
+            for m in pr['images'].values():
+                if m.get('kind') == 'upload':
+                    src = self.img_path(uid, m['hash'])
+                    if not os.path.exists(src):
+                        shutil.rmtree(tmp, ignore_errors=True)
+                        raise ApiError(409, '照片还没传完，稍等几秒再送')
+                    self._link(src, os.path.join(tmp, 'img', m['hash']))
+            g = {'from': int(uid), 'sender': clean_name(sender), 'name': clean_name(name) or pr.get('name') or '',
+                 'thumb': pr.get('thumb') or '', 'state': pr['state'], 'images': pr['images'], 'created': now()}
+            os.makedirs(tmp, exist_ok=True)
+            self._write(os.path.join(tmp, 'gift.json'), g)
+            os.replace(tmp, self.gdir(token))
+            return token
+
+    def gift_load(self, token):
+        g = self._read(os.path.join(self.gdir(token), 'gift.json'))
+        if not g or g.get('created', 0) < now() - GIFT_DAYS * 86400:
+            raise ApiError(404, '这个链接已经过期或不存在')
+        return g
+
+    def gift_accept(self, uid, token):
+        g = self.gift_load(token)
+        need = 0
+        for m in g['images'].values():
+            if m.get('kind') == 'upload' and not self.has_img(uid, m['hash']):
+                f = os.path.join(self.gdir(token), 'img', m['hash'])
+                need += os.path.getsize(f) if os.path.exists(f) else 0
+        if self.used(uid) + need > MAX_TOTAL:
+            raise ApiError(413, '你账号里的照片太多了（上限 400 MB），请先删掉一些作品')
+        proj = {'state': g['state'], 'images': g['images'], 'name': g.get('name') or '', 'thumb': g.get('thumb') or '', 'from': g.get('sender') or ''}
+        res = self.create(uid, proj)  # 先建作品再放照片：照片一放进来就有作品引用，不会被清理
+        with lock_for(uid):
+            for m in g['images'].values():
+                if m.get('kind') == 'upload':
+                    f = os.path.join(self.gdir(token), 'img', m['hash'])
+                    if os.path.exists(f):
+                        self._link(f, self.img_path(uid, m['hash']))
+        return res[0], res[1], self._missing(uid, res[1])
 
 
 # ---------------------------------------------------------------- 校验设计数据
@@ -457,6 +544,13 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, {'ok': True})
             if not p.startswith('/api/'):
                 raise ApiError(404, 'not found')
+            gm = re.match(r'^/api/gift/([A-Za-z0-9_-]{12})$', p)
+            if gm and m == 'GET':  # 不用登录也能看：送的是什么、谁送的（拿到链接的人才看得到）
+                limit('gift:%s' % self._ip(), 120, 600)
+                g = S.gift_load(gm.group(1))
+                st = g.get('state') or {}
+                return self._send(200, {'name': g.get('name') or '', 'sender': g.get('sender') or '', 'thumb': g.get('thumb') or '',
+                                        'paper': st.get('paper'), 'year': st.get('year'), 'mode': st.get('mode'), 'mine': whoami(self.headers.get('Cookie')) == g.get('from')})
             if m != 'GET':
                 self._origin_ok()
             uid = self._user()
@@ -497,6 +591,15 @@ class Handler(BaseHTTPRequestHandler):
                 name = clean_name(json.loads(self._read(4096) or b'{}').get('name'))
                 pr = S.update(uid, pid or '', lambda x: x.__setitem__('name', name))
                 return self._send(200, S.summary(pid, pr))
+            if p == '/api/gift' and m == 'POST':  # 送一份：给这份作品拍一张快照，生成链接
+                limit('giftnew:%s' % uid, 60, 3600)
+                body = json.loads(self._read(4096) or b'{}')
+                token = S.gift_create(uid, pid or '', body.get('name'), body.get('sender'))
+                return self._send(200, {'token': token, 'days': GIFT_DAYS})
+            am = re.match(r'^/api/gift/([A-Za-z0-9_-]{12})/accept$', p)
+            if am and m == 'POST':  # 收下：在自己的账号里新建一份副本
+                pid2, pr, missing = S.gift_accept(uid, am.group(1))
+                return self._send(200, S.summary(pid2, pr))
             if p == '/api/project/thumb' and m == 'POST':  # 补一张封面缩略图（旧作品还没有时，由页面画好传上来）
                 th = json.loads(self._read(MAX_THUMB + 1024) or b'{}').get('thumb')
                 if not (isinstance(th, str) and th.startswith('data:image/jpeg;base64,') and len(th) <= MAX_THUMB):

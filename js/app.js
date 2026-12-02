@@ -1321,7 +1321,7 @@
         await dropAll();
         syncers.forEach((f) => f()); renderAll();
         await Promise.all(keys.map(async (k) => {
-          const rec = await loadRec(k, p.images[k]); if (!rec) return;
+          const rec = await loadRec(k, p.images[k]).catch(() => null); if (!rec) return; // 某张照片坏了：跳过，不影响其余
           images[k] = rec; DB.put(rec, true); done++;
           toast(`正在载入你的台历 ${done} / ${keys.length}…`, 0);
           if (k === curPage().key) renderMain();
@@ -1452,7 +1452,7 @@
         <small>正在编辑</small>
         <b class="w-name"${syncUid && sync.pid ? ' role="button" tabindex="0" title="点一下改名"' : ''}>${esc(syncUid ? curTitle() : `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}`)}</b>
         <span>${esc(P.name)} · ${ps.length} 页</span>
-        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
+        <div class="d-cal-acts"><button class="btn primary small" type="button" data-act="close">继续制作</button>${syncUid && sync.pid ? `<button class="btn small" type="button" data-wact="gift">送一份</button><button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>` : ''}</div>
       </div>`;
     try {
       const r = L.renderPage({ ...state, guides: false }, ps[0], { preview: true, trimView: true, image: resolveImg, logo: logoRec, qr: qrRec, uid: 'drw', ...creditCtx() });
@@ -1533,6 +1533,55 @@
     if (t0) await applyTemplate(t0);
     toast('新的一份，从这里开始', 3000);
   }
+  /* ---------- 送一份：把作品此刻的样子拍成快照，生成链接；对方登录后收下，得到一份副本（接力创作） ---------- */
+  const GIFT_KEY = 'rili.gift';
+  const pendingGift = () => { try { const j = JSON.parse(localStorage.getItem(GIFT_KEY) || 'null'); return j && Date.now() - j.at < 86400000 ? j : null; } catch (e) { return null; } };
+  const setPendingGift = (j) => { try { if (j) localStorage.setItem(GIFT_KEY, JSON.stringify({ ...j, at: Date.now() })); else localStorage.removeItem(GIFT_KEY); } catch (e) { /* ignore */ } };
+  const giftCard = (thumb, name, sub) => `<div class="gift-card"><span class="gift-cover">${thumb ? `<img src="${thumb}" alt="">` : ''}</span><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+  async function giftOut(id) {
+    if (id === sync.pid && !await flush()) return;
+    const w = works && works.projects.find((x) => x.id === id);
+    const name = id === sync.pid ? curTitle() : workTitle(w || {});
+    const real = id === sync.pid ? curName() || '' : (w && (w.name || w.auto)) || ''; // 只带真名字；「尺寸 · 日期」这种对方那边会按自己的日期重新取
+    toast('正在生成链接…', 0);
+    const r = await api('POST', `gift?id=${id}`, { name: real, sender: (ME && (ME.name || (ME.email || '').split('@')[0])) || '' });
+    if (r.status !== 200) return toast((r.json && r.json.error) || '没生成链接，请稍后再试');
+    $('toast').hidden = true;
+    const url = `${location.origin}/rili/?gift=${r.json.token}`;
+    modal('送一份', `${giftCard(w && w.thumb, name)}
+      <p class="tip gift-tip">对方收下的是一份副本，你的这份不受影响。链接 ${r.json.days} 天内有效。</p>
+      <input type="text" class="gift-link" id="giftLink" readonly value="${esc(url)}">`,
+      [...(navigator.share ? [['发给…', 'ghost', () => navigator.share({ title: `送你一份台历「${name}」`, url }).catch(() => {})]] : [['完成', 'ghost', closeModal]]),
+        ['复制链接', 'primary', async (e) => {
+          const b = e.target;
+          try { await navigator.clipboard.writeText(url); b.textContent = '已复制 ✓'; setTimeout(() => { if (!$('modal').hidden) closeModal(); toast('链接已复制，发给对方就行'); }, 700); }
+          catch (err) { const i = $('giftLink'); i.focus(); i.select(); toast('长按上面的链接复制'); }
+        }]]);
+    $('giftLink').onclick = (e) => e.target.select();
+  }
+  /** 打开别人送的链接：先看一眼是什么、谁送的，点「收下」 */
+  async function giftIn(token) {
+    let j = null;
+    try { const r = await fetch(API + 'gift/' + token, { credentials: 'same-origin', cache: 'no-store' }); j = await r.json(); if (!r.ok) throw new Error(j && j.error); }
+    catch (e) { setPendingGift(null); return toast((e && e.message) || '这个链接已经过期或不存在', 5000); }
+    const title = j.name || `${kindName(j.paper, j.mode)}`;
+    modal(j.mine ? '这是你送出的作品' : '送你一份台历', `${giftCard(j.thumb, title, j.sender && !j.mine ? `来自 ${j.sender}` : '')}
+      <p class="tip gift-tip">${j.mine ? '收下会在你的作品里多一份副本。' : '收下后存进你的作品，可以接着改；改了不影响对方那份。'}</p>`,
+      [['不用了', 'ghost', () => { setPendingGift(null); closeModal(); }], ['收下', 'primary', () => acceptGift(token)]]);
+  }
+  async function acceptGift(token) {
+    closeModal();
+    if (!loggedIn()) { setPendingGift({ token, accept: true }); return openAuth('login'); } // 登录后自动收下
+    setPendingGift(null);
+    if (document.body.classList.contains('guest')) enterEditor();
+    if (syncUid && !await flush()) return;
+    toast('正在收下…', 0);
+    const r = await api('POST', `gift/${token}/accept`);
+    if (r.status !== 200) return toast((r.json && r.json.error) || '没收下，请稍后再试', 5000);
+    await loadWorks();
+    await openWork(r.json.id);
+    toast(`已收下「${workTitle(r.json)}」，在你的作品里`, 4000);
+  }
   /** 改名：名字原地变成输入框，回车或点别处保存，Esc 取消；清空就回到自动名字 */
   function startRename(b, id) {
     const w = works && works.projects.find((x) => x.id === id); if (!w || b.dataset.editing) return;
@@ -1562,6 +1611,7 @@
       const b = id === sync.pid ? $('dCur') && $('dCur').querySelector('.w-name') : document.querySelector(`#works [data-id="${id}"] .w-open b`);
       if (b) startRename(b, id);
     }
+    if (act === 'gift') return giftOut(id);
     if (act === 'copy') {
       if (id === sync.pid && !await flush()) return;
       const c = await api('POST', 'projects', { copyOf: id, name: `${workTitle(w || {})} 副本`.slice(0, 30) });
@@ -1666,7 +1716,7 @@
       <div class="d-works" id="dWorks">
         <p class="d-sec d-sec-row"><span>我的作品<i id="dWorksN"></i></span><button type="button" class="d-trash-t" id="trashT" hidden></button></p>
         <div class="shelf" id="works"></div>
-        <div class="w-acts" id="wActs" hidden><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制</button><button type="button" data-wact="del">删除</button></div>
+        <div class="w-acts" id="wActs" hidden><button type="button" data-wact="rename">改名</button><button type="button" data-wact="copy">复制</button><button type="button" data-wact="gift">送一份</button><button type="button" data-wact="del">删除</button></div>
         <div class="trash" id="trashList" hidden></div>
       </div>
       <p class="d-sec">账号</p>
@@ -2026,6 +2076,8 @@
     enterEditor();
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
     loadWorks().catch(() => {}); // 作品名用在画面标题和导出文件名上
+    const pg = pendingGift(); // 打开了别人送的链接
+    if (pg) { if (pg.accept) return acceptGift(pg.token); return giftIn(pg.token); }
     if (drawerOn()) renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
@@ -2285,8 +2337,10 @@
     lastSig = sig(); save();
     if (!loggedIn() && sync.uid && !sync.dirty) await clearLocal(); // 在别处退出过：清掉本机副本
     renderAcct();
-    if (loggedIn()) { afterLogin(); loadPlan(); }
     const q = new URLSearchParams(location.search);
+    const gt = q.get('gift');
+    if (gt && /^[A-Za-z0-9_-]{12}$/.test(gt)) { setPendingGift({ token: gt }); history.replaceState(null, '', location.pathname); if (!loggedIn()) giftIn(gt); }
+    if (loggedIn()) { afterLogin(); loadPlan(); }
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
     if (q.get('out') === '1') toast('已退出登录');
     const ex = q.get('export');

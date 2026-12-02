@@ -1381,3 +1381,19 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .w-name-in { width: 100%; min-height: 0; margin: 3px 0 2px; padding: 2px 6px; border: 0; border-bottom: 1.5px solid var(--gold-2); border-radius: 0; background: transparent; font: inherit; font-family: var(--serif); font-size: 19px; letter-spacing: .06em; color: var(--ink); outline: none; }
 .sh-item .w-name-in { margin: 10px 0 0; padding: 2px 0; font-family: var(--ui); font-size: 17px; letter-spacing: 0; text-align: center; }
 .w-name-in::placeholder { color: var(--faint); }
+
+/* 送一份 */
+.gift-card { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 18px 0 6px; text-align: center; }
+.gift-cover { display: flex; align-items: flex-end; justify-content: center; min-height: 40px; }
+.gift-cover img { max-width: 200px; max-height: 170px; display: block; border-radius: 2px; box-shadow: 0 16px 34px rgba(40,20,10,.2), 0 1px 3px rgba(40,20,10,.14); animation: giftIn .7s cubic-bezier(.2,.8,.2,1) both; }
+.gift-card b { font-family: var(--serif); font-size: 21px; font-weight: 600; letter-spacing: .08em; color: var(--ink); }
+.gift-card small { font-size: 17px; color: var(--gold-2); letter-spacing: .1em; }
+.gift-tip { text-align: center; color: var(--sub); margin: 8px 0 14px; }
+.gift-link { width: 100%; font-size: 17px; color: var(--sub); background: var(--paper); border-color: transparent; text-align: center; }
+@keyframes giftIn { from { opacity: 0; transform: translateY(14px) rotate(-2deg) scale(.96); } }
+@media (prefers-reduced-motion: reduce) { .gift-cover img { animation: none; } }
+/* 对话框在个人中心之上（个人中心里点「送一份」时） */
+.modal { z-index: 85; }
+.toast { z-index: 90; }
+.modal-card:has(.gift-card) .modal-actions { justify-content: center; }
+.modal-card:has(.gift-card) h3 { text-align: center; }

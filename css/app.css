@@ -1528,3 +1528,6 @@ button.pro-tag.on { cursor: default; }
 /* 标志大小：标志右边一个小小的两段开关，只在放了标志后出现 */
 .logo-row .logo-size { margin: 12px 0 0; }
 .logo-row .logo-size[hidden] { display: none; }
+/* 手机：页面标题只留「封面 / 1 月」，不再折成两行；作品名和年份在个人中心、缩略图里都看得到 */
+.stage-bar .title b { white-space: nowrap; }
+@media (max-width: 480px) { .stage-bar .title .t-y { display: none; } }

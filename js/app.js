@@ -884,13 +884,18 @@
     curTab = tab;
     document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
     $('rail').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    $('panel').scrollTop = 0;
+    $('panel').scrollTop = 0; requestAnimationFrame(panelEdges);
     try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
     setFold(fold === undefined ? false : fold);
     // 手机：抽屉升起时把画面滚到顶部，台历留在抽屉上方看得见
     if (mobileUI() && !document.body.classList.contains('folded') && !document.body.classList.contains('boot'))
       requestAnimationFrame(() => window.scrollTo({ top: $('canvas').closest('.stage').getBoundingClientRect().top + window.scrollY, behavior: 'smooth' }));
   }
+  /** 左侧栏上下还有没露出来的内容：边缘淡出提示，而不是切掉半个按钮 */
+  const panelEdges = () => { const p = $('panel'); const below = p.scrollHeight - p.clientHeight - p.scrollTop > 4; p.classList.toggle('more-below', below); p.classList.toggle('more-above', p.scrollTop > 4); };
+  $('panel').addEventListener('scroll', panelEdges, { passive: true });
+  window.addEventListener('resize', panelEdges);
+  if (window.ResizeObserver) { const ro = new ResizeObserver(panelEdges); ro.observe($('panel')); document.querySelectorAll('#panel .step').forEach((x) => ro.observe(x)); } // 展开折叠项、换尺寸时内容变高也跟着算
   $('rail').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-tab]'); if (!b) return;
     if (b.dataset.tab === curTab && !document.body.classList.contains('folded')) setFold(true);

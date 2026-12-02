@@ -22,6 +22,7 @@ Online calendar maker, live at https://theubai.cn/rili/. Static site with no dep
 - Paid feature so far: removing or replacing the credit line 「日历工房 · UBAI 构建部 × 飞脚制作部」. It prints once per page, at the left end of the legend row on month pages (and the year poster); never on the cover or on duplex backs. Free users always get it.
 - Member list lives on the server at `/var/lib/rili/members.json`, managed with `sh tools/member.sh list | add <账号编号> <YYYY-MM-DD> <备注> | del <账号编号>`. Changes apply immediately, no restart.
 - Users see their 账号编号 in the dialog that opens when a free user taps 「不印 / 我的署名」.
+- Online purchase: WeChat Pay desktop QR (Native, APIv3), 99 元 / year, auto-extends `members.json` by one year. Code in `server/wxpay.py` (signing via system `openssl`, no pip packages). Shares UBAI Chat's merchant account; credentials at `/etc/rili/wechatpay.json` (owner `rili`, mode 600). Orders in `/var/lib/rili/orders/`, ledger `orders/log.txt`. To test with real money, add a systemd drop-in `Environment=RILI_PAY_TEST_UIDS=<uid>` (those accounts pay 0.01 元) and remove it afterwards. Refunds are not automated.
 
 ## Server-only change
 - rili was added to the WeChat signature allowlist in the Mood service (`/opt/ubai-mood.release-20260930004027/server.mjs`). This change is not in any repo. **If the WeChat share card breaks after a Mood release, check this first.**

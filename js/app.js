@@ -1018,7 +1018,7 @@
     if (state.strip.on || L.PAPERS[state.paper].fu) {
       const P = L.PAPERS[state.paper];
       const prs = pieceReports.length ? pieceReports : L.piecesFor(state).map((d) => ({ def: d, r: L.renderPiece(state, d.id, { logo: logoRec, qr: qrRec }) }));
-      if (P.fu) items.push(['ok', '福牌挂历：上牌福牌 + 12 张月历 + 下牌广告位，成品约 42×76 厘米（以印厂为准）']);
+      if (P.fu) items.push(['ok', '福牌挂历：只印 12 张内页，福牌用印厂现成款，画面上的福牌只是示意']);
       for (const { def, r } of prs) {
         const rp = r.report;
         if (state.strip.on && (def.id === 'base' || def.id === 'board' || def.id === 'fuBottom')) items.push(['ok', `企业信息印在${def.id === 'base' ? '台历底座' : def.id === 'board' ? '挂历挂板' : '下牌广告位'}上，内页保持干净`]);
@@ -2280,9 +2280,14 @@
     const lip = state.strip.on ? L.stripPiece(state).h : 20;
     return Math.round(((P.h + 3) * Math.cos(12 * Math.PI / 180) + lip) / 5) * 5;
   }
+  /**
+   * 交印厂时要另出文件的部件。福牌挂历只负责内页：福牌（上牌、下牌）用印厂现成款，画面上的福牌只是示意；
+   * 开了企业信息时，另给一份下牌广告位的参考稿，印厂照着烫金或丝印。
+   */
+  const pressPieces = () => { const P = L.PAPERS[state.paper]; return P.fu ? (state.strip.on ? L.piecesFor(state).filter((d) => d.id === 'fuBottom').map((d) => ({ ...d, name: '广告位参考稿' })) : []) : L.piecesFor(state); };
   function sizeLines(P) {
     if (P.kind === 'desk') return [['内页尺寸', `${P.w} × ${P.h} 毫米`], ['连底座', `约 ${P.w} × ${standHeight(P)} 毫米（底座与内页同宽，以印厂台架为准）`]];
-    if (P.fu) return [['内页尺寸', `${P.w} × ${P.h} 毫米`], ['成品尺寸', `约 ${P.w} × ${L.FU.top + P.h + L.FU.band} 毫米（上牌 ${L.FU.top} + 内页 ${P.h} + 下牌广告 ${L.FU.band}，以印厂为准）`]];
+    if (P.fu) return [['内页尺寸', `${P.w} × ${P.h} 毫米（以所选福牌款式的内页尺寸为准）`], ['福牌', `用印厂现成的大六开福牌（成品约 ${P.w}×${L.FU.top + P.h + L.FU.band} 毫米），本文件只含 12 张内页`]];
     return [['成品尺寸', `${P.w} × ${P.h} 毫米`]];
   }
   const sizeShort = (P) => P.kind === 'desk' ? `内页 ${P.w}×${P.h} 毫米（连底座约 ${P.w}×${standHeight(P)}）` : P.fu ? `内页 ${P.w}×${P.h} 毫米（成品约 ${P.w}×${L.FU.top + P.h + L.FU.band}）` : `成品 ${P.w}×${P.h} 毫米`;
@@ -2293,17 +2298,17 @@
       ['作品', `${state.year} 年${state.mode === 'set' ? (P.kind === 'desk' ? '台历' : '挂历') : '年历海报'}（${P.name}）`],
       ...(state.mode === 'set' ? sizeLines(P) : [['成品尺寸', `${P.w} × ${P.h} 毫米`]]),
       ['文件尺寸', `${P.w + 6} × ${P.h + 6} 毫米（四边各含 3 毫米出血），页面外侧带裁切线`],
-      ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月，单面印刷（上牌福牌即封面）' : ps.some((p) => p.pair) ? '7 页（7P）：封面 + 6 张，每张两个月（1–2 月 … 11–12 月），单面印刷' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
+      ['页数', state.mode === 'set' && state.duplex && P.kind === 'desk' ? '26 页：13 张双面印刷（第 1、3、5… 页为正面，第 2、4、6… 页为背面）' : state.mode === 'set' ? (P.fu ? '12 页：1–12 月内页，单面印刷（福牌用印厂现成款，不在本文件里）' : ps.some((p) => p.pair) ? '7 页（7P）：封面 + 6 张，每张两个月（1–2 月 … 11–12 月），单面印刷' : `${ps.length} 页：封面 + 1–12 月，单面印刷`) : '1 页，单面印刷'],
       ['色彩', 'CMYK；10 磅以下的小字只用黑色（K）一色印刷；总墨量不超过 300%，铜版纸、哑粉纸均可'],
       ['分辨率', `${state.dpi} DPI`],
       ...(state.mode === 'set' && state.duplex && P.kind === 'desk' ? [['双面', '背面与正面同一边朝上（天头对天头），装订在顶边：翻到支架背面时，背面的字是正的']] : []),
-      ['装订', P.fu ? `12 张月历订在下牌顶部（钉条或胶圈），往上翻；距顶边 ${top} 毫米内无文字。上牌与下牌之间用挂绳或铆钉连接，上牌顶部挂钩` : state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
-      ['建议纸张', P.fu ? '内页 105–157 克铜版纸（银行规格 105 克）；上牌、下牌灰板裱糊' : P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
-      ...L.piecesFor(state).map((d) => [d.name, d.id === 'base'
+      ['装订', P.fu ? `12 张内页装在现成福牌的下牌上（YO 圈或钉条），往上翻；距顶边 ${top} 毫米内无文字` : state.mode === 'set' ? `顶部双线圈（W 圈）${P.kind === 'desk' ? '，配三角台历底座' : '，配挂钩'}；距顶边 ${top} 毫米内无文字，可放心打孔` : '无需装订'],
+      ['建议纸张', P.fu ? '内页 70–105 克书纸或铜版纸（以所选福牌款式为准）' : P.kind === 'desk' ? '内页 200–250 克铜版纸或哑粉纸；底座 1.5–2 毫米灰板裱糊' : '157–200 克铜版纸或哑粉纸'],
+      ...pressPieces().map((d) => [d.name, d.id === 'base'
         ? `另附「底座广告位」印刷文件：${d.W}×${Math.round(d.h)} 毫米（含出血另加 3 毫米），印在三角底座正面下方、内页下沿以下的位置`
         : d.id === 'board' ? `另附「挂板」印刷文件：${d.W}×${Math.round(d.h)} 毫米（含出血另加 3 毫米），裱灰板后装在挂历顶部；顶部中央留挂钩孔，底部 ${P.bindSafe} 毫米内为装订孔区，无文字`
         : d.id === 'fuTop' ? `另附「上牌（福牌）」印刷文件：${d.W}×${Math.round(d.printH)} 毫米（含出血另加 3 毫米），裱灰板（银行规格约 1400 克）；顶部中央留挂钩孔`
-        : `另附「下牌」印刷文件：${d.W}×${Math.round(d.printH)} 毫米（含出血另加 3 毫米），裱灰板（银行规格约 1200 克）；月历内页订在下牌顶部，下方露出的 ${d.W}×${Math.round(d.h)} 毫米为广告位`]),
+        : `福牌下牌广告位 ${d.W}×${Math.round(d.h)} 毫米的排版（另附一份 PDF），请照此在现成福牌上烫金或丝印，颜色、工艺按所选福牌款式`]),
       ['色彩提示', '本文件为通用 CMYK 转换，未嵌入 ICC。对颜色要求高时，请印厂先出数码样确认'],
       ['出品', '日历工房（theubai.cn/rili/）· UBAI 构建部 构建 × UBAI 飞脚制作部 设计']
     ];
@@ -2314,8 +2319,8 @@
     // 给用户看的只说人话：页数、包含什么；CMYK、分辨率、出血等技术参数写在包里的「印刷说明」给印厂看
     const P = L.PAPERS[state.paper];
     const pagesTxt = state.mode !== 'set' ? '1 页' : P.fu ? '12 页' : `${ps.length} 页`;
-    const pieces = L.piecesFor(state).map((d) => d.name).join('、');
-    const items = [`印刷文件：${P.name}，${pagesTxt}`, ...(pieces ? [`${pieces}的印刷文件`] : []), '印刷说明（尺寸、纸张、装订等，给印厂看）'];
+    const pieces = pressPieces().map((d) => d.name).join('、');
+    const items = [`印刷文件：${P.name}，${pagesTxt}${P.fu ? '（只有内页，福牌用印厂现成款）' : ''}`, ...(pieces ? [P.fu ? '广告位参考稿（印厂照着烫金或丝印）' : `${pieces}的印刷文件`] : []), '印刷说明（尺寸、纸张、装订等，给印厂看）'];
     modal('导出印刷文件', `<p>生成一个文件包，直接发给印刷厂就行：</p><ul>${items.map((x) => `<li>${x}</li>`).join('')}</ul>
       ${missing.length ? `<p class="hint" style="color:var(--accent)">注意：${missing.slice(0, 5).join('、')}${missing.length > 5 ? ' 等' : ''}还没有照片，这些页的照片位置会是空白。</p>` : ''}
       <div class="progress" id="pressBar" hidden><i></i></div><p class="hint" id="pressMsg"></p>`,
@@ -2343,13 +2348,13 @@
       const spec = pressSpec();
       const note = `日历工房 · 印刷说明\r\n\r\n${spec.map(([k, v]) => `${k}：${v}`).join('\r\n')}\r\n\r\n文件：印刷文件.pdf（每页已设置 TrimBox 成品框与 BleedBox 出血框）\r\n生成日期：${new Date().toLocaleDateString('zh-CN')}\r\n`;
       const files = [{ name: `${workName()}_印刷文件.pdf`, data: pdf }];
-      for (const d of L.piecesFor(state)) { // 底座 / 挂板 / 上牌 / 下牌：各自单独一份印刷文件（成品尺寸不同）
+      for (const d of pressPieces()) { // 底座 / 挂板 / 福牌广告位：各自单独一份文件（成品尺寸不同）
         setP(0.98, `正在生成${d.name}…`);
-        const pr = L.renderPiece(state, d.id, { preview: false, logo: logoRec, qr: qrRec, px: dpi }, true);
+        const pr = L.renderPiece(state, d.id, { preview: false, logo: logoRec, qr: qrRec, px: dpi }, d.id !== 'fuBottom');
         const pxW = Math.round(pr.size.fullW / 25.4 * dpi), pxH = Math.round(pr.size.fullH / 25.4 * dpi);
         const jpg = await PR.encodeCmykJpeg(await PR.rasterize(pr.svg, pxW, pxH), 92);
-        const slug = await PR.makeSlug(`${workName()} · ${d.name}　成品 ${d.W}×${Math.round(pr.size.h)} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI`, d.W - 12);
-        files.push({ name: `${workName()}_${d.name.replace(/[（）]/g, '')}.pdf`, data: PR.buildPdf([{ jpg, pxW, pxH, slug }], { trimW: d.W, trimH: pr.size.h, bleed: 3, title: `${workName()} ${d.name}` }) });
+        const slug = await PR.makeSlug(d.id === 'fuBottom' ? `${workName()} · 广告位参考稿　${d.W}×${Math.round(pr.size.h)} 毫米 · 印厂按此在福牌下牌上烫金或丝印` : `${workName()} · ${d.name}　成品 ${d.W}×${Math.round(pr.size.h)} 毫米 · 出血 3 毫米 · CMYK ${dpi} DPI`, d.W - 12);
+        files.push({ name: `${workName()}_${d.id === 'fuBottom' ? '广告位参考稿' : d.name.replace(/[（）]/g, '')}.pdf`, data: PR.buildPdf([{ jpg, pxW, pxH, slug }], { trimW: d.W, trimH: pr.size.h, bleed: 3, title: `${workName()} ${d.name}` }) });
       }
       files.push({ name: '印刷说明.txt', data: '﻿' + note });
       const zip = await X.makeZip(files);

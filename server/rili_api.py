@@ -493,6 +493,12 @@ class Handler(BaseHTTPRequestHandler):
                 name = clean_name(json.loads(self._read(4096) or b'{}').get('name'))
                 pr = S.update(uid, pid or '', lambda x: x.__setitem__('name', name))
                 return self._send(200, S.summary(pid, pr))
+            if p == '/api/project/thumb' and m == 'POST':  # 补一张封面缩略图（旧作品还没有时，由页面画好传上来）
+                th = json.loads(self._read(MAX_THUMB + 1024) or b'{}').get('thumb')
+                if not (isinstance(th, str) and th.startswith('data:image/jpeg;base64,') and len(th) <= MAX_THUMB):
+                    raise ApiError(400, '缩略图不对')
+                S.update(uid, pid or '', lambda x: x.__setitem__('thumb', th))
+                return self._send(200, {'ok': True})
             if p == '/api/project' and m == 'DELETE':  # 进回收站
                 pr = S.update(uid, pid or '', lambda x: x.__setitem__('deleted', now()))
                 return self._send(200, S.summary(pid, pr))

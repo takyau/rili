@@ -1359,3 +1359,18 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .w-del .sh-cover img { max-width: 40px; max-height: 40px; opacity: .6; box-shadow: 0 1px 4px rgba(40,20,10,.14); }
 .w-del b { flex: 1; min-width: 0; font-weight: 400; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .sh-cover img, .sh-new .sh-cover i, .w-acts { transition: none; animation: none; } .loading .sh-cover::after { animation: none; } }
+
+/* 作品名：最多两行，不再「2027 年 …」 */
+.sh-item, .sh-new { width: 112px; }
+.sh-cover img { max-width: 112px; }
+.sh-item b, .sh-new b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-all; }
+.sh-cover img.fade-in { animation: coverIn .5s cubic-bezier(.2,.8,.2,1); }
+@keyframes coverIn { from { opacity: 0; transform: translateY(6px); } }
+/* 还没有缩略图时：一张淡淡的空白页，后台画好后淡入 */
+.sh-item .sh-cover:empty::before { content: ''; width: 78px; height: 104px; border-radius: 2px; background: linear-gradient(100deg, #efeae0 30%, #f7f3ea 50%, #efeae0 70%) 0 0 / 250% 100%; animation: sweep 1.4s linear infinite; box-shadow: 0 1px 3px rgba(40,20,10,.08); }
+
+/* 电脑上：个人中心更宽，作品排成几行，一眼看全 */
+@media (min-width: 901px) {
+  .drawer { width: min(720px, calc(100vw - 48px)); }
+  .shelf { flex-wrap: wrap; overflow: visible; gap: 22px 20px; -webkit-mask-image: none; mask-image: none; padding-bottom: 18px; }
+}

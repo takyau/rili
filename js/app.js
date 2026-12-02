@@ -1200,20 +1200,52 @@
     const key = sig() + '|' + (rec ? rec.url + JSON.stringify(rec.crop) : '');
     if (key === thumbSig) return null;
     try {
-      let small = null;
-      if (rec) {
-        const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = rec.previewUrl; });
-        const k = Math.min(1, 520 / Math.max(im.naturalWidth, im.naturalHeight));
-        const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
-        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); small = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
-      }
-      const P = L.PAPERS[state.paper], k = 360 / Math.max(P.w, P.h);
-      const r = L.renderPage(state, pg, { preview: false, interactive: false, trimView: true, px: k * 25.4, uid: 'th', image: (kk) => (kk === pg.key && rec ? { ...rec, exportUrl: small } : null), logo: () => null, qr: () => null, ...creditCtx() });
-      const w = Math.round(r.size.tw * k), h = Math.round(r.size.th * k);
-      const url = await X.blobToDataUrl(await X.composeJpeg([{ svg: r.svg, y: 0, h }], w, h, 0.8));
-      if (url.length > 78000) return null;
-      thumbSig = key; return url;
+      const url = await coverThumb(state, rec, rec ? await smallUrl(rec.previewUrl) : null);
+      if (url) thumbSig = key;
+      return url;
     } catch (e) { return null; }
+  }
+  /** 图片缩成长边 520 像素的 data URL（只给缩略图用） */
+  async function smallUrl(src) {
+    const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const k = Math.min(1, 520 / Math.max(im.naturalWidth, im.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); const u = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
+    return u;
+  }
+  /** 任意一份作品的封面缩略图（长边 360 像素 JPEG data URL）；rec 只需 w、h、crop */
+  async function coverThumb(st, rec, small) {
+    const pg = L.pagesFor(st)[0];
+    const P = L.PAPERS[st.paper], k = 360 / Math.max(P.w, P.h);
+    const r = L.renderPage(st, pg, { preview: false, interactive: false, trimView: true, px: k * 25.4, uid: 'th', image: () => (rec && small ? { ...rec, exportUrl: small } : null), logo: () => null, qr: () => null, ...creditCtx() });
+    const w = Math.round(r.size.tw * k), h = Math.round(r.size.th * k);
+    const url = await X.blobToDataUrl(await X.composeJpeg([{ svg: r.svg, y: 0, h }], w, h, 0.8));
+    return url.length > 78000 ? null : url;
+  }
+  /** 旧作品（「我的作品」上线前存的、或从没改过的）还没有缩略图：后台取来画一张，存回云端，以后直接显示 */
+  const thumbTried = new Set();
+  async function backfillThumbs(list) {
+    for (const w of list) {
+      if (w.thumb || thumbTried.has(w.id)) continue;
+      thumbTried.add(w.id);
+      try {
+        const g = await api('GET', `project?id=${w.id}`); const p = g.json && g.json.project; if (!p) continue;
+        const st = sanitize({ ...DEFAULTS, ...p.state }); const pg = L.pagesFor(st)[0];
+        const m = p.images[pg.key] || p.images.all; let small = null;
+        if (m && st.imgPos !== 'none') {
+          let src = null;
+          if (m.kind === 'upload') src = URL.createObjectURL(await (await fetch(API + 'img/' + m.hash, { credentials: 'same-origin' })).blob());
+          else if (m.kind === 'sample') src = m.src;
+          else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: 600, h: 400 }, 0.85, 600); src = URL.createObjectURL(pr.blob); }
+          try { small = await smallUrl(src); } finally { if (src.startsWith('blob:')) URL.revokeObjectURL(src); }
+        }
+        const url = await coverThumb(st, m ? { w: m.w, h: m.h, crop: m.crop } : null, small); if (!url) continue;
+        await api('POST', `project/thumb?id=${w.id}`, { thumb: url });
+        w.thumb = url;
+        const cv = document.querySelector(`#works [data-id="${w.id}"] .sh-cover`);
+        if (cv) { cv.innerHTML = `<img src="${url}" alt="" draggable="false" class="fade-in">`; placeMore(cv.querySelector('img')); }
+      } catch (e) { /* 下次打开再试 */ thumbTried.delete(w.id); }
+    }
   }
   async function push(force) {
     if (!syncUid || pulling || gone) return;
@@ -1429,14 +1461,16 @@
       </div>`).join('');
     box.scrollLeft = keep;
     // ⋯ 贴在每张封面自己的右上角（封面有横有竖，高低不一）
-    box.querySelectorAll('.sh-item img').forEach((im) => {
-      const place = () => { const m = im.closest('.sh-item').querySelector('.w-more'); m.style.top = (im.parentNode.clientHeight - im.offsetHeight - 10) + 'px'; m.style.right = ((96 - im.offsetWidth) / 2 - 10) + 'px'; };
-      if (im.complete) place(); else im.onload = place;
-    });
+    box.querySelectorAll('.sh-item img').forEach(placeMore);
+    backfillThumbs(works.projects);
     const tt = $('trashT'); tt.hidden = !works.trash.length; tt.textContent = `回收站 ${works.trash.length}`;
     const tl = $('trashList');
     if (!works.trash.length) tl.hidden = true;
     tl.innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span class="sh-cover">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><b>${esc(workTitle(w))}</b><button type="button" class="btn small ghost" data-wact="restore">恢复</button></div>`).join('');
+  }
+  function placeMore(im) {
+    const place = () => { const it = im.closest('.sh-item'); if (!it) return; const m = it.querySelector('.w-more'); m.style.top = (im.parentNode.clientHeight - im.offsetHeight - 10) + 'px'; m.style.right = ((it.clientWidth - im.offsetWidth) / 2 - 10) + 'px'; };
+    if (im.complete && im.naturalWidth) place(); else im.addEventListener('load', place, { once: true });
   }
   /** ⋯：在封面下方展开「改名 · 复制 · 删除」，选中的封面描一圈金边；再点一次收起 */
   function hideActs() { const a = $('wActs'); if (a) a.hidden = true; document.querySelectorAll('#dBody .sel').forEach((x) => x.classList.remove('sel')); }
@@ -1670,7 +1704,7 @@
     const sh = $('works');
     if (sh) {
       let st = null;
-      sh.onpointerdown = (e) => { if (e.pointerType !== 'mouse' || e.button) return; st = { x: e.clientX, l: sh.scrollLeft, moved: false }; shelfDragged = false; };
+      sh.onpointerdown = (e) => { if (e.pointerType !== 'mouse' || e.button || sh.scrollWidth <= sh.clientWidth) return; st = { x: e.clientX, l: sh.scrollLeft, moved: false }; shelfDragged = false; };
       sh.onpointermove = (e) => { if (!st) return; const dx = e.clientX - st.x; if (Math.abs(dx) > 5) { st.moved = true; sh.classList.add('dragging'); } if (st.moved) sh.scrollLeft = st.l - dx; };
       const end = () => { if (st && st.moved) { shelfDragged = true; setTimeout(() => { shelfDragged = false; }, 0); } st = null; sh.classList.remove('dragging'); };
       sh.onpointerup = end; sh.onpointerleave = end;

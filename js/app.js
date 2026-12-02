@@ -164,7 +164,7 @@
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
       const sc = 30 / Math.max(p.w, p.h);
       b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span class="sz-t"><b>${p.name}${p.tag ? `<em>${p.tag}</em>` : ''}</b><small>${p.w / 10}×${p.h / 10} 厘米</small></span>`;
-      b.title = p.note; sz.appendChild(b);
+      sz.appendChild(b); // 不加鼠标悬停说明：悬停弹字打扰页面；说明写在印前检查和印刷说明里
     }
     sz.addEventListener('click', (e) => {
       const b = e.target.closest('.size'); if (!b || b.dataset.v === state.paper) return;

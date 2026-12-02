@@ -988,8 +988,10 @@
 
     const { cols, rws, gx, mw, cw, titleH, weekH } = best;
     let { gy, mh, ch } = best;
-    if (ch > cw * 0.9) {
-      const ch2 = cw * 0.9; const mh2 = titleH + weekH + 6 * ch2;
+    // 格子不要太高（宽高比好看）；要放节日行时允许略高一点，让节日字整齐落在放假底色框里
+    const chCap = cw * ((s.showFestivals !== false || s.showTerms !== false || s.showLunar !== false) ? 1.06 : 0.9);
+    if (ch > chCap) {
+      const ch2 = chCap; const mh2 = titleH + weekH + 6 * ch2;
       gy += (mh - mh2) * rws / Math.max(1, rws - 1);
       mh = mh2; ch = ch2;
     }
@@ -999,7 +1001,8 @@
     const sub = Math.max(pt(T.sub), date * 0.5);
     const subGap = sub * 0.3;
     const wantSub = s.showFestivals !== false || s.showTerms !== false || s.showLunar !== false;
-    const showSub = wantSub && ch - 0.5 >= date * 0.74 + subGap + sub && (cw - 0.4) / sub >= 2;
+    // 节日行要完整落在放假底色框里（有节日行时框四周各缩进 4.5%），框内上下还要各留约 5% 的呼吸；汉字下沿比基线再低约 0.1 字高
+    const showSub = wantSub && ch * 0.81 - 0.1 >= date * 0.74 + subGap + sub * 1.1 && (cw - 0.4) / sub >= 2;
     if (wantSub && !showSub) B.report.yearSubOff = true;
     const blockC = date * 0.74 + (showSub ? subGap + sub : 0);
     for (let i = 0; i < 12; i++) {
@@ -1015,7 +1018,7 @@
         const x0 = mx + c * cw, y0 = wy + weekH + r * ch;
         const cell = { x: x0, y: y0, w: cw, h: ch };
         if (showRest && info.rest) {
-          const ins = Math.min(cw, ch) * 0.07;
+          const ins = Math.min(cw, ch) * (showSub ? 0.045 : 0.07);
           if (info.rest === 'off') B.raw(`<rect x="${f2(x0 + ins)}" y="${f2(y0 + ins)}" width="${f2(cw - 2 * ins)}" height="${f2(ch - 2 * ins)}" rx="${f2(ins * 1.5)}" fill="${th.tint}"/>`);
           else B.raw(`<rect x="${f2(x0 + ins)}" y="${f2(y0 + ins)}" width="${f2(cw - 2 * ins)}" height="${f2(ch - 2 * ins)}" rx="${f2(ins * 1.5)}" fill="none" stroke="${th.sub}" stroke-width="0.18"/>`);
         }

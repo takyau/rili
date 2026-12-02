@@ -160,7 +160,7 @@
     // 分「台历」「挂历」两组，按常见程度排；一行一个：图形 · 名称 …… 尺寸
     let lastKind = '';
     for (const [k, p] of Object.entries(L.PAPERS)) {
-      if (p.kind !== lastKind && !p.hidden) { lastKind = p.kind; const g = document.createElement('p'); g.className = 'size-group'; g.innerHTML = `<span>${p.kind === 'desk' ? '台历' : '挂历'}</span><span>内页尺寸</span>`; sz.appendChild(g); }
+      if (p.kind !== lastKind && !p.hidden) { lastKind = p.kind; const g = document.createElement('p'); g.className = 'size-group'; g.innerHTML = p.kind === 'desk' ? '<span>台历</span><span>内页尺寸</span>' : '<span>挂历</span>'; // 挂历按行业习惯标成品尺寸，不写「内页尺寸」 sz.appendChild(g); }
       const b = document.createElement('button'); b.type = 'button'; b.className = 'size'; b.dataset.v = k;
       const sc = 30 / Math.max(p.w, p.h);
       b.innerHTML = `<span class="shape" style="width:${Math.round(p.w * sc)}px;height:${Math.round(p.h * sc)}px"></span><span class="sz-t"><b>${p.name}${p.tag ? `<em>${p.tag}</em>` : ''}</b><small>${p.w / 10}×${p.h / 10} 厘米</small></span>`;

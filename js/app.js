@@ -883,6 +883,7 @@
   function openTab(tab, fold) {
     curTab = tab;
     document.querySelectorAll('#panel .step').forEach((s) => { s.hidden = s.dataset.tab !== tab; });
+    if (tab === 'works') setTimeout(() => renderWorks()); // 打开网页时这里先于云端部分执行，等脚本跑完再画
     $('rail').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
     $('panel').scrollTop = 0;
     try { localStorage.setItem(TAB_KEY, tab); } catch (e) { /* ignore */ }
@@ -1145,11 +1146,13 @@
 
   /* ================= 云端保存：台历跟着账号走 =================
    * 设计数据与用户自己的照片存在 /rili/api/（只有本人能读写）；模板配图不上传，换设备时按参数重画或从网站重新取。
-   * 本机副本只是缓存：sync = { uid: 本机缓存属于哪个账号, version: 最后一次同步的云端版本, dirty: 有没有还没保存的改动 }
+   * 本机副本只是缓存：sync = { uid: 本机缓存属于哪个账号, pid: 正在编辑哪份作品, version: 最后一次同步的云端版本, dirty: 有没有还没保存的改动 }
+   * 一个账号可以存多份作品（「我的作品」）；本机只缓存正在编辑的那一份。
    */
   const API = '/rili/api/', SYNC_KEY = 'rili.sync';
   let sync = (() => { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } })();
-  let syncUid = null, pulling = false, pushing = false, pushAgain = false, pushTimer = 0, retryTimer = 0;
+  let syncUid = null, pulling = false, pushing = false, pushAgain = false, pushTimer = 0, retryTimer = 0, gone = false;
+  const pq = (path = 'project') => sync.pid ? `${path}?id=${sync.pid}` : path; // 正在编辑的那份作品
   const saveSync = () => { try { localStorage.setItem(SYNC_KEY, JSON.stringify(sync)); } catch (e) { /* ignore */ } };
   function onLocalChange() {
     if (pulling) return;
@@ -1187,17 +1190,48 @@
       if (o.kind === 'upload' && !o.hash) { o.hash = await sha256(r.blob); DB.put(r, true); }
       imgs[k] = { ...o, w: r.w, h: r.h, name: r.name || '', crop: r.crop };
     }
-    return { state: { ...state }, images: imgs };
+    const out = { state: { ...state }, images: imgs };
+    const th = await thumbIfDue(); if (th) out.thumb = th;
+    return out;
+  }
+  /** 作品缩略图（封面，长边 360 像素）：内容变了才重画，随保存一起存进云端，「我的作品」里显示 */
+  let thumbSig = '';
+  async function thumbIfDue() {
+    const pg = pages()[0], rec = resolveImg(pg.key);
+    const key = sig() + '|' + (rec ? rec.url + JSON.stringify(rec.crop) : '');
+    if (key === thumbSig) return null;
+    try {
+      let small = null;
+      if (rec) {
+        const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = rec.previewUrl; });
+        const k = Math.min(1, 520 / Math.max(im.naturalWidth, im.naturalHeight));
+        const cv = document.createElement('canvas'); cv.width = Math.round(im.naturalWidth * k); cv.height = Math.round(im.naturalHeight * k);
+        cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); small = cv.toDataURL('image/jpeg', 0.8); cv.width = cv.height = 0;
+      }
+      const P = L.PAPERS[state.paper], k = 360 / Math.max(P.w, P.h);
+      const r = L.renderPage(state, pg, { preview: false, interactive: false, trimView: true, px: k * 25.4, uid: 'th', image: (kk) => (kk === pg.key && rec ? { ...rec, exportUrl: small } : null), logo: () => null, qr: () => null, ...creditCtx() });
+      const w = Math.round(r.size.tw * k), h = Math.round(r.size.th * k);
+      const url = await X.blobToDataUrl(await X.composeJpeg([{ svg: r.svg, y: 0, h }], w, h, 0.8));
+      if (url.length > 78000) return null;
+      thumbSig = key; return url;
+    } catch (e) { return null; }
   }
   async function push(force) {
-    if (!syncUid || pulling) return;
+    if (!syncUid || pulling || gone) return;
     if (pushing) { pushAgain = true; return; }
     pushing = true; clearTimeout(retryTimer);
     const started = Date.now();
     try {
       setSyncState('saving');
-      const r = await api('PUT', 'project', { ...(await payload()), base: sync.version || 0, force: !!force });
-      if (r.status === 409) { pushing = false; const g = await api('GET', 'project'); return onConflict(g.json && g.json.project); }
+      const r = await api('PUT', pq(), { ...(await payload()), base: sync.version || 0, force: !!force });
+      if (r.status === 409 && r.json && /作品太多/.test(r.json.error || '')) { gone = true; setSyncState('error', r.json.error); return; }
+      if (r.status === 409) { pushing = false; const g = await api('GET', pq()); return onConflict(g.json && g.json.project); }
+      if (r.status === 410) { // 这份作品在别的设备上删掉了：不再自动保存，可以一键恢复
+        gone = true; setSyncState('error', '这份作品已删除');
+        toast('这份作品已在别的设备上删除', 0, ['恢复', async () => { const x = await api('POST', pq('project/restore')); if (x.status === 200) { gone = false; push(); renderWorks(); } }]);
+        return;
+      }
+      if (r.json.id && r.json.id !== sync.pid) { sync.pid = r.json.id; }
       if (r.status === 401) { setSyncState('error', '登录已失效，请重新登录'); return; }
       if (r.status !== 200) throw new Error((r.json && r.json.error) || '保存失败，稍后自动重试');
       sync.version = r.json.version; sync.updated = r.json.updated; saveSync();
@@ -1210,6 +1244,7 @@
       }
       if (!sync.at || sync.at <= started) { sync.dirty = false; saveSync(); }
       setSyncState(sync.dirty ? 'pending' : 'saved');
+      if (curTab === 'works') renderWorks();
     } catch (e) {
       setSyncState(navigator.onLine === false ? 'offline' : 'error', e.message);
       retryTimer = setTimeout(push, 20000);
@@ -1241,7 +1276,8 @@
         toast(`正在载入你的台历 ${done} / ${keys.length}…`, 0);
         if (k === curPage().key) renderMain();
       }));
-      sync.version = p.version; sync.updated = p.updated; sync.dirty = false; saveSync();
+      if (p.id) sync.pid = p.id;
+      sync.version = p.version; sync.updated = p.updated; sync.dirty = false; gone = false; thumbSig = ''; saveSync();
       try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
       renderAll(); if (doneMsg) toast(doneMsg); else $('toast').hidden = true;
     } finally { pulling = false; setSyncState('saved'); }
@@ -1263,9 +1299,9 @@
     } finally { resolving = false; }
   }
   async function swapCopies(quiet) {
-    const r = await api('POST', 'project/swap');
+    const r = await api('POST', pq('project/swap'));
     if (r.status !== 200) { if (!quiet) toast('没有可以换回的另一份'); return; }
-    const g = await api('GET', 'project');
+    const g = await api('GET', pq());
     if (g.status === 200 && g.json.project) await pull(g.json.project, quiet ? '' : '已换回另一份');
   }
   /** 清掉本机缓存（退出登录、或换了别的账号） */
@@ -1276,22 +1312,154 @@
     state = sanitize(null); lastSig = sig();
     try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(STARTED); } catch (e) { /* ignore */ }
     sync = {}; saveSync(); syncUid = null; pulling = false;
-    syncers.forEach((f) => f()); setSyncState('');
+    syncers.forEach((f) => f()); setSyncState(''); works = null;
+    if (curTab === 'works') renderWorks();
   }
-  /** 登录后：对齐本机与账号里的台历 */
+  /** 登录后：对齐本机与账号里的作品 */
   async function syncOnLogin() {
     const A = ACC(); const u = A ? await A.me() : null; if (!u) return;
     if (sync.uid && sync.uid !== u.id) await clearLocal(); // 本机缓存是别的账号的：不混用
     syncUid = u.id; sync.uid = u.id; saveSync();
+    const has = Object.keys(images).length > 0;
+    // 这台设备上做的、还从没存进账号的（比如登录前先做了一本）：存成一份新作品，不覆盖账号里已有的
+    if (!sync.pid && !sync.version && has && sync.dirty) return createFromLocal();
     let r;
-    try { r = await api('GET', 'project'); } catch (e) { setSyncState('offline'); return; }
+    try { r = await api('GET', pq()); } catch (e) { setSyncState('offline'); return; }
     if (r.status !== 200) { setSyncState('error', '暂时连不上账号保存，改动先存在本机'); return; }
-    const p = r.json.project, has = Object.keys(images).length > 0;
-    if (!p) { if (has) { sync.dirty = true; await push(); } else setSyncState('saved'); return; }
+    let p = r.json.project;
+    if (!p && sync.pid) { // 正在编辑的那份在别的设备上删掉了
+      if (has && sync.dirty) return createFromLocal();
+      sync.pid = null; sync.version = 0; saveSync();
+      try { r = await api('GET', 'project'); } catch (e) { setSyncState('offline'); return; }
+      p = r.status === 200 ? r.json.project : null;
+    }
+    if (!p) { if (has) return createFromLocal(); return setSyncState('saved'); }
+    sync.pid = p.id; saveSync();
     if (!has) return pull(p);
     if (!sync.dirty) { if (sync.version !== p.version) return pull(p); if (p.missing && p.missing.length) return push(); return setSyncState('saved'); }
     if (sync.version === p.version) return push();
     return onConflict(p);
+  }
+  async function createFromLocal() {
+    const c = await api('POST', 'projects', await payload());
+    if (c.status !== 200) { setSyncState('error', (c.json && c.json.error) || '暂时连不上账号保存，改动先存在本机'); return; }
+    sync.pid = c.json.id; sync.version = c.json.version; sync.dirty = true; saveSync();
+    await push(); // 顺带上传照片
+  }
+
+  /* ================= 我的作品：一个账号在云端存多份，换设备登录都在 ================= */
+  let works = null;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const workTitle = (w) => { if (w.name) return w.name; const n = w.mode === 'yearOne' ? '年历海报' : (L.PAPERS[w.paper] || {}).name || '台历'; return `${w.year || ''} 年${/^[A-Za-z0-9]/.test(n) ? ' ' : ''}${n}`; };
+  function ago(t) {
+    const d = Date.now() / 1000 - (t || 0);
+    if (d < 60) return '刚刚';
+    if (d < 3600) return `${Math.floor(d / 60)} 分钟前`;
+    if (d < 86400) return `${Math.floor(d / 3600)} 小时前`;
+    if (d < 86400 * 7) return `${Math.floor(d / 86400)} 天前`;
+    const a = new Date(t * 1000), n = new Date();
+    return `${a.getFullYear() !== n.getFullYear() ? a.getFullYear() + ' 年' : ''}${a.getMonth() + 1} 月 ${a.getDate()} 日`;
+  }
+  /** 切换作品前：把正在编辑的这份先存进云端 */
+  async function flush() {
+    clearTimeout(pushTimer);
+    if (sync.dirty || pushing) { await push(); while (pushing) await sleep(80); }
+    if (sync.dirty && !gone) { toast('网络不太好，当前作品还没存进云端，稍后再试'); return false; }
+    return true;
+  }
+  async function loadWorks() {
+    const r = await api('GET', 'projects');
+    if (r.status === 200) works = r.json;
+    return works;
+  }
+  async function renderWorks(fetchList = true) {
+    const box = $('works'); if (!box) return;
+    $('worksGuest').hidden = !!syncUid; $('worksBody').hidden = !syncUid;
+    if (!syncUid) return;
+    if (fetchList || !works) { try { await loadWorks(); } catch (e) { /* 断网：沿用上次的列表 */ } }
+    if (!works) { box.innerHTML = '<p class="tip">暂时连不上云端，稍后再试</p>'; return; }
+    const card = (w) => {
+      const on = w.id === sync.pid;
+      return `<div class="work${on ? ' on' : ''}" data-id="${w.id}">
+        <button type="button" class="w-open"><span class="w-th">${w.thumb ? `<img src="${w.thumb}" alt="">` : ''}</span><span class="w-t"><b>${esc(workTitle(w))}</b><small>${on ? '正在编辑 · ' : ''}${ago(w.updated)}</small></span></button>
+        <button type="button" class="w-more" aria-label="更多操作"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+        <div class="w-acts"><button type="button" data-act="rename">改名</button><button type="button" data-act="copy">复制一份</button><button type="button" data-act="del">删除</button></div>
+      </div>`;
+    };
+    box.innerHTML = works.projects.map(card).join('') || '<p class="tip">还没有作品</p>';
+    const tr = $('worksTrash');
+    tr.hidden = !works.trash.length;
+    tr.querySelector('summary').textContent = `回收站 · ${works.trash.length}`;
+    $('trashList').innerHTML = works.trash.map((w) => `<div class="w-del" data-id="${w.id}"><span><b>${esc(workTitle(w))}</b><small>${ago(w.deleted)}删除 · ${Math.max(1, 30 - Math.floor((Date.now() / 1000 - w.deleted) / 86400))} 天后清除</small></span><button type="button" class="btn ghost" data-act="restore">恢复</button></div>`).join('');
+  }
+  async function openWork(id) {
+    if (id === sync.pid) { if (mobileUI()) setFold(true); return; }
+    if (!await flush()) return;
+    toast('正在打开…', 0);
+    const g = await api('GET', `project?id=${id}`);
+    if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
+    const w = works && works.projects.find((x) => x.id === id);
+    await pull(g.json.project, `已打开「${workTitle(w || g.json.project)}」`);
+    renderWorks(false); if (mobileUI()) setFold(true);
+  }
+  async function newWork() {
+    if (!await flush()) return;
+    const blank = sanitize(null);
+    const c = await api('POST', 'projects', { state: blank, images: {}, name: '' });
+    if (c.status !== 200) { toast((c.json && c.json.error) || '新建失败，请稍后再试'); return; }
+    pulling = true;
+    for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } }
+    await DB.clear();
+    state = blank; lastSig = sig();
+    sync.pid = c.json.id; sync.version = c.json.version; sync.dirty = false; gone = false; thumbSig = ''; saveSync();
+    pulling = false;
+    syncers.forEach((f) => f()); renderAll(); renderWorks();
+    if (TPL[0]) await applyTemplate(TPL[0]); // 先给一本好看的样子，再换照片、换尺寸
+    toast('已新建一份作品', 3000);
+  }
+  async function workAction(act, id) {
+    const w = works && works.projects.find((x) => x.id === id);
+    if (act === 'rename') {
+      modal('改名', `<input type="text" id="wName" maxlength="30" value="${esc(w ? w.name || workTitle(w) : '')}" placeholder="比如：给王总的台历">`,
+        [['取消', 'ghost', closeModal], ['保存', 'primary', doRename]]);
+      const inp = $('wName'); inp.focus(); inp.select(); inp.onkeydown = (e) => { if (e.key === 'Enter') doRename(); };
+      async function doRename() { const name = $('wName').value.trim(); closeModal(); await api('POST', `project/rename?id=${id}`, { name }); renderWorks(); }
+    }
+    if (act === 'copy') {
+      if (id === sync.pid && !await flush()) return;
+      const c = await api('POST', 'projects', { copyOf: id, name: `${workTitle(w || {})} 副本`.slice(0, 30) });
+      if (c.status !== 200) return toast((c.json && c.json.error) || '复制失败，请稍后再试');
+      toast('已复制一份'); renderWorks();
+    }
+    if (act === 'del') {
+      const r = await api('DELETE', `project?id=${id}`);
+      if (r.status !== 200) return toast('删除失败，请稍后再试');
+      const wasCur = id === sync.pid;
+      await loadWorks();
+      if (wasCur) { // 删的是正在编辑的：打开下一份，没有了就新建一份
+        clearTimeout(pushTimer); sync.dirty = false; gone = true;
+        const next = works.projects[0];
+        if (next) { gone = false; sync.pid = null; await openWork(next.id); } else { gone = false; await newWork(); }
+      }
+      renderWorks();
+      toast(`已删除「${workTitle(w || {})}」，可在回收站恢复`, 6000, ['撤销', async () => { await api('POST', `project/restore?id=${id}`); if (wasCur) await openWork(id); renderWorks(); }]);
+    }
+    if (act === 'restore') {
+      const r = await api('POST', `project/restore?id=${id}`);
+      if (r.status !== 200) return toast((r.json && r.json.error) || '恢复失败，请稍后再试');
+      toast('已恢复'); renderWorks();
+    }
+  }
+  {
+    const wb = $('worksBody');
+    wb.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const it = b.closest('[data-id]'); const id = it && it.dataset.id;
+      if (b.id === 'worksNew') return newWork();
+      if (b.classList.contains('w-open')) return openWork(id);
+      if (b.classList.contains('w-more')) { const open = !it.classList.contains('menu'); wb.querySelectorAll('.work.menu').forEach((x) => x.classList.remove('menu')); it.classList.toggle('menu', open); return; }
+      if (b.dataset.act) { it.classList.remove('menu'); return workAction(b.dataset.act, id); }
+    });
   }
 
   /* ================= UBAI 账号（theubai.cn/account，全站统一） ================= */
@@ -1716,6 +1884,7 @@
   async function afterLogin() {
     enterEditor();
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
+    if (curTab === 'works') renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
     if (!photoKeys().length && TPL[0]) return applyTemplate(TPL[0]); // 账号里还没有台历：先给一本好看的样子，再换照片

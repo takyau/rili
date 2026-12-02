@@ -8,7 +8,9 @@
 
 上线：nginx 把 theubai.cn/rili/api/ 转到 127.0.0.1:8095/api/（见 server/rili.locations.conf）。
 登录：不另设账号，把请求里的 UBAI 账号 Cookie（ubai_sid）转给本机账号服务 /api/me 核对身份。
-存储：/var/lib/rili/u/<账号编号>/project.json 与 img/<sha256>；每个账号只能读写自己的目录。
+存储：/var/lib/rili/u/<账号编号>/p/<作品编号>.json（每份作品一个文件，另有 .prev.json 备份）与 img/<sha256>（各作品共用）；
+      每个账号只能读写自己的目录。旧版只有一份 project.json，第一次访问时复制进 p/ 成为第一份作品（原文件留作回滚备份）。
+      删除作品先进回收站（文件里记 deleted 时间），30 天后自动清掉。
 会员：/var/lib/rili/members.json，{"<账号编号>": {"plan": "pro", "until": "2027-12-31", "note": "备注"}}；
       用 tools/member.sh 增删。到期日当天仍有效。前端用 GET /api/plan 查询（只查自己的）。
 注销：账号服务删除账号时调用本机 /internal/purge，日历数据一并删除（这个地址 nginx 不转发，外网访问不到）。
@@ -18,6 +20,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import sys
 import tempfile
@@ -25,12 +28,17 @@ import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 ACCOUNT_API = os.environ.get('RILI_ACCOUNT_API', 'http://127.0.0.1:8094')
 ORIGINS = {o.strip() for o in os.environ.get('RILI_ORIGINS', 'https://theubai.cn,https://www.theubai.cn').split(',') if o.strip()}
 MAX_IMG = 25 * 1024 * 1024          # 单张照片上限
 MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限
 MAX_JSON = 256 * 1024               # 设计数据上限
+MAX_PROJECTS = 60                   # 每个账号最多存多少份作品（不算回收站）
+TRASH_DAYS = 30                     # 回收站保留天数
+MAX_THUMB = 80 * 1024               # 作品缩略图（JPEG data URL）上限
+PID_RE = re.compile(r'^[0-9a-f]{12}$')
 HASH_RE = re.compile(r'^[0-9a-f]{64}$')
 KEY_RE = re.compile(r'^(all|cover|year|logo|qr|m([1-9]|1[0-2]))$')
 SAMPLE_RE = re.compile(r'^img/samples/[a-z0-9-]{1,40}\.jpg$')
@@ -90,53 +98,21 @@ class Store:
     def udir(self, uid):
         return os.path.join(self.base, 'u', str(int(uid)))
 
-    def project_path(self, uid):
-        return os.path.join(self.udir(uid), 'project.json')
+    def pdir(self, uid):
+        return os.path.join(self.udir(uid), 'p')
 
-    def prev_path(self, uid):
-        # 两台设备改法不同时，被替换下来的那一份：留着，可以一键换回（照片也一并保留）
-        return os.path.join(self.udir(uid), 'project.prev.json')
+    def path(self, uid, pid, prev=False):
+        if not PID_RE.match(pid or ''):
+            raise ApiError(400, '作品编号不对')
+        return os.path.join(self.pdir(uid), pid + ('.prev.json' if prev else '.json'))
 
-    def load_prev(self, uid):
+    @staticmethod
+    def _read(path):
         try:
-            with open(self.prev_path(uid), encoding='utf-8') as f:
+            with open(path, encoding='utf-8') as f:
                 return json.load(f)
         except (FileNotFoundError, ValueError):
             return None
-
-    def _prune(self, uid, *projs):
-        used = set()
-        for pr in projs:
-            if pr:
-                used |= {m['hash'] for m in pr['images'].values() if m.get('kind') == 'upload'}
-        d = os.path.join(self.udir(uid), 'img')
-        if os.path.isdir(d):  # 当前和备份都用不到的照片立即删除
-            for e in os.scandir(d):
-                if e.is_file() and e.name not in used:
-                    os.remove(e.path)
-        return used
-
-    def img_path(self, uid, h):
-        if not HASH_RE.match(h):
-            raise ApiError(400, '图片编号不对')
-        return os.path.join(self.udir(uid), 'img', h)
-
-    def load(self, uid):
-        try:
-            with open(self.project_path(uid), encoding='utf-8') as f:
-                return json.load(f)
-        except FileNotFoundError:
-            return None
-
-    def has_img(self, uid, h):
-        return os.path.exists(self.img_path(uid, h))
-
-    def used(self, uid):
-        d = os.path.join(self.udir(uid), 'img')
-        try:
-            return sum(e.stat().st_size for e in os.scandir(d) if e.is_file())
-        except FileNotFoundError:
-            return 0
 
     @staticmethod
     def _atomic_write(path, data):
@@ -146,31 +122,189 @@ class Store:
             f.write(data)
         os.replace(tmp, path)
 
-    def save(self, uid, proj, base):
+    def _write(self, path, proj):
+        self._atomic_write(path, json.dumps(proj, ensure_ascii=False).encode('utf-8'))
+
+    def _migrate(self, uid):
+        """旧版的一份 project.json → 复制成 p/<新编号>.json（调用方持锁）。
+        原文件留着不动：万一回滚到旧版服务，用户仍能看到作品；p/ 目录一建好就不再迁移。"""
+        old = os.path.join(self.udir(uid), 'project.json')
+        if not os.path.exists(old) or os.path.isdir(self.pdir(uid)):
+            return
+        pid = secrets.token_hex(6)
+        os.makedirs(self.pdir(uid) + '.tmp', exist_ok=True)
+        oldprev = os.path.join(self.udir(uid), 'project.prev.json')
+        if os.path.exists(oldprev):
+            shutil.copyfile(oldprev, os.path.join(self.pdir(uid) + '.tmp', pid + '.prev.json'))
+        shutil.copyfile(old, os.path.join(self.pdir(uid) + '.tmp', pid + '.json'))
+        os.replace(self.pdir(uid) + '.tmp', self.pdir(uid))  # 整个目录一次到位，不会迁到一半
+
+    def _ids(self, uid):
+        try:
+            return [e.name[:-5] for e in os.scandir(self.pdir(uid)) if e.name.endswith('.json') and not e.name.endswith('.prev.json') and PID_RE.match(e.name[:-5])]
+        except FileNotFoundError:
+            return []
+
+    def _all(self, uid):
+        """全部作品（含回收站）：[(pid, proj)]；顺手清掉回收站里过期的（调用方持锁）"""
+        self._migrate(uid)
+        out = []
+        for pid in self._ids(uid):
+            pr = self._read(self.path(uid, pid))
+            if not pr:
+                continue
+            if pr.get('deleted') and pr['deleted'] < now() - TRASH_DAYS * 86400:
+                for f in (self.path(uid, pid), self.path(uid, pid, True)):
+                    try:
+                        os.remove(f)
+                    except FileNotFoundError:
+                        pass
+                continue
+            out.append((pid, pr))
+        return out
+
+    def _used_hashes(self, uid, items=None):
+        used = set()
+        for pid, pr in (items if items is not None else self._all(uid)):
+            for x in (pr, self._read(self.path(uid, pid, True))):
+                if x:
+                    used |= {m['hash'] for m in x['images'].values() if m.get('kind') == 'upload'}
+        return used
+
+    def _prune(self, uid):
+        used = self._used_hashes(uid)
+        d = os.path.join(self.udir(uid), 'img')
+        if os.path.isdir(d):  # 哪份作品（含备份、回收站）都用不到的照片立即删除
+            for e in os.scandir(d):
+                if e.is_file() and e.name not in used:
+                    os.remove(e.path)
+
+    @staticmethod
+    def summary(pid, pr):
+        st = pr.get('state') or {}
+        return {'id': pid, 'name': pr.get('name') or '', 'updated': pr.get('updated'), 'version': pr.get('version'),
+                'deleted': pr.get('deleted'), 'thumb': pr.get('thumb') or '',
+                'year': st.get('year'), 'paper': st.get('paper'), 'mode': st.get('mode')}
+
+    def listing(self, uid):
         with lock_for(uid):
-            cur = self.load(uid)
+            items = sorted(self._all(uid), key=lambda x: -(x[1].get('updated') or 0))
+        live = [self.summary(p, x) for p, x in items if not x.get('deleted')]
+        trash = [self.summary(p, x) for p, x in items if x.get('deleted')]
+        return live, trash
+
+    def default_pid(self, uid):
+        """没指定作品时（旧版页面）：最近改过的那份"""
+        with lock_for(uid):
+            items = [x for x in self._all(uid) if not x[1].get('deleted')]
+        return max(items, key=lambda x: x[1].get('updated') or 0)[0] if items else None
+
+    def load(self, uid, pid):
+        with lock_for(uid):
+            self._migrate(uid)
+            pr = self._read(self.path(uid, pid))
+        if not pr or pr.get('deleted'):
+            return None
+        return pr
+
+    def has_img(self, uid, h):
+        return os.path.exists(self.img_path(uid, h))
+
+    def img_path(self, uid, h):
+        if not HASH_RE.match(h):
+            raise ApiError(400, '图片编号不对')
+        return os.path.join(self.udir(uid), 'img', h)
+
+    def used(self, uid):
+        d = os.path.join(self.udir(uid), 'img')
+        try:
+            return sum(e.stat().st_size for e in os.scandir(d) if e.is_file())
+        except FileNotFoundError:
+            return 0
+
+    def _missing(self, uid, proj):
+        used = {m['hash'] for m in proj['images'].values() if m.get('kind') == 'upload'}
+        return sorted(h for h in used if not self.has_img(uid, h))
+
+    def create(self, uid, proj):
+        with lock_for(uid):
+            if len([1 for _, x in self._all(uid) if not x.get('deleted')]) >= MAX_PROJECTS:
+                raise ApiError(409, '作品太多了（最多 %d 份），请先删掉一些' % MAX_PROJECTS)
+            pid = secrets.token_hex(6)
+            proj = dict(proj, version=1, updated=now())
+            self._write(self.path(uid, pid), proj)
+            return pid, proj, self._missing(uid, proj)
+
+    def copy(self, uid, src, name):
+        with lock_for(uid):
+            pr = self._read(self.path(uid, src))
+        if not pr or pr.get('deleted'):
+            raise ApiError(404, '这份作品不存在')
+        pr = {k: v for k, v in pr.items() if k not in ('version', 'updated', 'deleted')}
+        pr['name'] = name
+        return self.create(uid, pr)
+
+    def save(self, uid, pid, proj, base):
+        with lock_for(uid):
+            self._migrate(uid)
+            cur = self._read(self.path(uid, pid))
+            if cur and cur.get('deleted'):
+                raise ApiError(410, '这份作品已删除')
             ver = cur['version'] if cur else 0
             if base is not None and int(base) != ver:
-                raise ApiError(409, '账号里的台历在别的设备上更新过')
+                raise ApiError(409, '这份作品在别的设备上更新过')
+            if not cur and len([1 for _, x in self._all(uid) if not x.get('deleted')]) >= MAX_PROJECTS:
+                raise ApiError(409, '作品太多了（最多 %d 份），请先删掉一些' % MAX_PROJECTS)
+            if cur:  # 名字、缩略图没传就沿用
+                for k in ('name', 'thumb'):
+                    if k not in proj and k in cur:
+                        proj[k] = cur[k]
             proj['version'] = ver + 1
             proj['updated'] = now()
             if base is None and cur:  # 强制覆盖（两台设备改法不同）：被替换的那份存成备份
-                self._atomic_write(self.prev_path(uid), json.dumps(cur, ensure_ascii=False).encode('utf-8'))
-            self._atomic_write(self.project_path(uid), json.dumps(proj, ensure_ascii=False).encode('utf-8'))
-            self._prune(uid, proj, self.load_prev(uid))
-            used = {m['hash'] for m in proj['images'].values() if m.get('kind') == 'upload'}
-            return proj, sorted(h for h in used if not self.has_img(uid, h))
+                self._write(self.path(uid, pid, True), cur)
+            self._write(self.path(uid, pid), proj)
+            self._prune(uid)
+            return proj, self._missing(uid, proj)
 
-    def swap(self, uid):
+    def swap(self, uid, pid):
         """当前这份和备份互换（「换回另一份」）"""
         with lock_for(uid):
-            cur, prev = self.load(uid), self.load_prev(uid)
-            if not cur or not prev:
+            cur, prev = self._read(self.path(uid, pid)), self._read(self.path(uid, pid, True))
+            if not cur or not prev or cur.get('deleted'):
                 raise ApiError(404, '没有可以换回的另一份')
-            prev = dict(prev, version=cur['version'] + 1, updated=now())
-            self._atomic_write(self.prev_path(uid), json.dumps(cur, ensure_ascii=False).encode('utf-8'))
-            self._atomic_write(self.project_path(uid), json.dumps(prev, ensure_ascii=False).encode('utf-8'))
+            prev = dict(prev, version=cur['version'] + 1, updated=now(), name=cur.get('name', ''))
+            self._write(self.path(uid, pid, True), cur)
+            self._write(self.path(uid, pid), prev)
             return prev
+
+    def update(self, uid, pid, fn):
+        """改名、删除（进回收站）、恢复：不动设计内容，也不改版本号（正在编辑这份的设备照常保存，不会误判成冲突）"""
+        with lock_for(uid):
+            self._migrate(uid)
+            pr = self._read(self.path(uid, pid))
+            if not pr:
+                raise ApiError(404, '这份作品不存在')
+            fn(pr)
+            self._write(self.path(uid, pid), pr)
+            return pr
+
+    def restore(self, uid, pid):
+        with lock_for(uid):
+            if len([1 for _, x in self._all(uid) if not x.get('deleted')]) >= MAX_PROJECTS:
+                raise ApiError(409, '作品太多了（最多 %d 份），请先删掉一些' % MAX_PROJECTS)
+        return self.update(uid, pid, lambda pr: pr.pop('deleted', None))
+
+    def img_meta(self, uid, h):
+        with lock_for(uid):
+            items = self._all(uid)
+        for pid, pr in items:
+            for x in (pr, self._read(self.path(uid, pid, True))):
+                if x:
+                    m = next((m for m in x['images'].values() if m.get('hash') == h), None)
+                    if m:
+                        return m
+        return None
 
     def put_img(self, uid, h, data, ctype):
         if hashlib.sha256(data).hexdigest() != h:
@@ -179,9 +313,8 @@ class Store:
         if not magic or not data.startswith(magic) or (ctype == 'image/webp' and data[8:12] != b'WEBP'):
             raise ApiError(415, '只能保存 JPG、PNG、WebP 照片')
         with lock_for(uid):
-            proj = self.load(uid) or {'images': {}}
-            if h not in {m.get('hash') for m in proj['images'].values()}:
-                raise ApiError(409, '这张照片不在当前台历里')
+            if h not in self._used_hashes(uid):
+                raise ApiError(409, '这张照片不在你的作品里')
             if self.has_img(uid, h):
                 return
             if self.used(uid) + len(data) > MAX_TOTAL:
@@ -220,7 +353,17 @@ def clean_project(body):
             out[k] = dict(base, kind='sample', src=src)
         else:
             raise ApiError(400, '照片信息不对')
-    return {'state': st, 'images': out}
+    res = {'state': st, 'images': out}
+    if 'name' in body:
+        res['name'] = clean_name(body.get('name'))
+    th = body.get('thumb')
+    if isinstance(th, str) and th.startswith('data:image/jpeg;base64,') and len(th) <= MAX_THUMB:
+        res['thumb'] = th
+    return res
+
+
+def clean_name(v):
+    return re.sub(r'[\x00-\x1f<>]', '', str(v or '')).strip()[:30]
 
 
 # ---------------------------------------------------------------- 身份：问账号服务
@@ -316,22 +459,46 @@ class Handler(BaseHTTPRequestHandler):
             limit('%s:%s' % (uid, m), 600, 600)
             if p == '/api/plan' and m == 'GET':
                 return self._send(200, dict(plan_of(S.base, uid), uid=uid))
+            q = {k: v[0] for k, v in parse_qs(self.path.split('?', 1)[1] if '?' in self.path else '').items()}
+            if p == '/api/projects' and m == 'GET':
+                live, trash = S.listing(uid)
+                return self._send(200, {'projects': live, 'trash': trash})
+            if p == '/api/projects' and m == 'POST':  # 新建（带设计数据）或复制一份（copyOf）
+                body = json.loads(self._read(MAX_JSON) or b'{}')
+                if body.get('copyOf'):
+                    pid, pr, missing = S.copy(uid, str(body['copyOf']), clean_name(body.get('name')))
+                else:
+                    pid, pr, missing = S.create(uid, clean_project(body))
+                return self._send(200, dict(S.summary(pid, pr), missing=missing))
+            pid = q.get('id') or None
             if p == '/api/project' and m == 'GET':
-                proj = S.load(uid)
+                pid = pid or S.default_pid(uid)
+                proj = S.load(uid, pid) if pid else None
                 if proj:
-                    missing = [x['hash'] for x in proj['images'].values() if x.get('kind') == 'upload' and not S.has_img(uid, x['hash'])]
-                    proj = dict(proj, missing=missing)
+                    proj = dict(proj, id=pid, missing=S._missing(uid, proj))
                 return self._send(200, {'project': proj})
             if p == '/api/project' and m == 'PUT':
                 body = json.loads(self._read(MAX_JSON) or b'{}')
-                proj, missing = S.save(uid, clean_project(body), None if body.get('force') else body.get('base', 0))
-                return self._send(200, {'version': proj['version'], 'updated': proj['updated'], 'missing': missing})
+                if not pid:  # 旧版页面：存进最近那份；一份都没有就新建
+                    pid = S.default_pid(uid)
+                    if not pid:
+                        pid, proj, missing = S.create(uid, clean_project(body))
+                        return self._send(200, {'id': pid, 'version': proj['version'], 'updated': proj['updated'], 'missing': missing})
+                proj, missing = S.save(uid, pid, clean_project(body), None if body.get('force') else body.get('base', 0))
+                return self._send(200, {'id': pid, 'version': proj['version'], 'updated': proj['updated'], 'missing': missing})
             if p == '/api/project/swap' and m == 'POST':
-                pr = S.swap(uid)
+                pr = S.swap(uid, pid or S.default_pid(uid) or '')
                 return self._send(200, {'version': pr['version'], 'updated': pr['updated']})
-            if p == '/api/project' and m == 'DELETE':
-                S.purge(uid)
-                return self._send(200, {'ok': True})
+            if p == '/api/project/rename' and m == 'POST':
+                name = clean_name(json.loads(self._read(4096) or b'{}').get('name'))
+                pr = S.update(uid, pid or '', lambda x: x.__setitem__('name', name))
+                return self._send(200, S.summary(pid, pr))
+            if p == '/api/project' and m == 'DELETE':  # 进回收站
+                pr = S.update(uid, pid or '', lambda x: x.__setitem__('deleted', now()))
+                return self._send(200, S.summary(pid, pr))
+            if p == '/api/project/restore' and m == 'POST':
+                pr = S.restore(uid, pid or '')
+                return self._send(200, S.summary(pid, pr))
             if p.startswith('/api/img/'):
                 h = p[len('/api/img/'):]
                 if m == 'PUT':
@@ -339,8 +506,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, {'ok': True})
                 if m == 'GET':
                     path = S.img_path(uid, h)
-                    proj = S.load(uid) or {'images': {}}
-                    meta = next((x for x in proj['images'].values() if x.get('hash') == h), None)
+                    meta = S.img_meta(uid, h)
                     if not meta or not os.path.exists(path):
                         raise ApiError(404, '照片不存在')
                     with open(path, 'rb') as f:

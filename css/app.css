@@ -1291,3 +1291,36 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .film.dragging { scroll-behavior: auto; }
 .film.dragging .thumb { pointer-events: none; }
 .film { scroll-behavior: auto; } /* 拖动、惯性要即时跟手；翻页时的平滑滚动由脚本指定 */
+
+/* 我的作品：一个账号在云端存多份 */
+.works-guest p { margin: 0 0 14px; color: var(--sub); }
+.works-new { width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; margin-bottom: 12px; border: 1px dashed rgba(123,26,44,.35); border-radius: var(--radius); background: transparent; color: var(--wine-1); font: inherit; font-size: 17px; letter-spacing: .16em; cursor: pointer; transition: background .15s, border-color .15s; }
+.works-new span { font-size: 19px; letter-spacing: 0; }
+.works-new:hover { background: rgba(123,26,44,.04); border-color: var(--wine-1); }
+.works { display: flex; flex-direction: column; gap: 8px; }
+.work { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: #fff; border: 1px solid transparent; border-radius: var(--radius); transition: border-color .15s; }
+.work:hover { border-color: rgba(123,26,44,.18); }
+.work.on { border-color: var(--wine-1); box-shadow: 0 0 0 1px var(--wine-1) inset; }
+.w-open { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 10px 4px 10px 12px; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.w-th { flex: none; width: 64px; height: 48px; display: grid; place-items: center; border-radius: 3px; background: var(--paper); overflow: hidden; }
+.w-th img { max-width: 100%; max-height: 100%; display: block; box-shadow: 0 1px 3px rgba(23,25,19,.18); }
+.w-t { display: flex; flex-direction: column; min-width: 0; }
+.w-t b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-t small { font-size: 17px; color: var(--faint); white-space: nowrap; }
+.w-more { width: 40px; height: 40px; margin-right: 6px; border: 0; border-radius: 50%; background: none; color: var(--faint); cursor: pointer; display: grid; place-items: center; }
+.w-more svg { width: 20px; height: 20px; fill: currentColor; }
+.w-more:hover, .work.menu .w-more { background: var(--paper); color: var(--ink); }
+.w-acts { grid-column: 1 / -1; display: none; gap: 6px; padding: 0 12px 12px; }
+.work.menu .w-acts { display: flex; }
+.w-acts button { flex: 1; min-height: 40px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; font: inherit; font-size: 17px; color: var(--sub); cursor: pointer; }
+.w-acts button:hover { border-color: var(--faint); color: var(--ink); }
+.w-acts button[data-act="del"]:hover { border-color: var(--wine-1); color: var(--wine-1); }
+.works-trash { margin-top: 18px; }
+.works-trash summary { cursor: pointer; color: var(--faint); letter-spacing: .16em; list-style: none; }
+.works-trash summary::-webkit-details-marker { display: none; }
+.works-trash summary::after { content: ' ›'; }
+.works-trash[open] summary::after { content: ' ‹'; }
+.w-del { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.w-del span { display: flex; flex-direction: column; min-width: 0; }
+.w-del b { font-weight: 400; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-del small { font-size: 17px; color: var(--faint); }

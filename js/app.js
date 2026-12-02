@@ -714,6 +714,9 @@
       show = full.report.yearPhotoTrim != null;
     }
     el.hidden = !show;
+    // 全年页照片为节日让了位置：滑杆旁的数字显示这一页照片实际占多少，其他页照旧
+    const trim = pg.kind === 'year' ? r.report.yearPhotoTrim : null;
+    $('ratioOut').textContent = (trim != null ? Math.round(trim) : Math.round(Math.min(state.imgRatio, rmCache.val) * 100)) + '%';
   }
   function renderAll() { renderMain(); renderFilm(); updateInfo(); }
   function renderMain() {

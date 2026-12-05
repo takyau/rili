@@ -106,6 +106,29 @@
       all: () => tx('readonly', (st) => st.getAll()).catch(() => [])
     };
   })();
+  /**
+   * 从账号取回、或这台设备传上去的照片，按指纹（hash）留一份在本机，连同缩好的预览图。
+   * 再切回这份作品、或别的作品用了同一张，就直接用，不重新下载、不重新缩图。最多留 60 张，先进先出。
+   */
+  const PHOTOS = (() => {
+    let p = null; const CAP = 60;
+    const open = () => p || (p = new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(new Error('no idb'));
+      const r = indexedDB.open('rlgf-photos', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('photos', { keyPath: 'hash' }).createIndex('at', 'at');
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    }));
+    const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('photos', mode); const out = fn(t.objectStore('photos')); t.oncomplete = () => res(out && out.result); t.onerror = t.onabort = () => rej(t.error); }); };
+    return {
+      get: (hash) => tx('readonly', (st) => st.get(hash)).catch(() => null),
+      put: (o) => tx('readwrite', (st) => {
+        st.put({ hash: o.hash, blob: o.blob, w: o.w, h: o.h, preview: o.preview || null, at: Date.now() });
+        const n = st.count();
+        n.onsuccess = () => { let extra = n.result - CAP; if (extra <= 0) return; const c = st.index('at').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur && extra-- > 0) { cur.delete(); cur.continue(); } }; };
+      }).catch(() => {})
+    };
+  })();
+  const keepPhoto = (hash, r) => { if (hash && r && r.blob) PHOTOS.put({ hash, blob: r.blob, w: r.w, h: r.h, preview: r.previewBlob }); };
   async function makeRecord(key, blob, name, crop, known) {
     if (known && known.w) { // 已知尺寸并带预览图（模板配图）：主线程不解码大图
       const url = URL.createObjectURL(blob);
@@ -114,16 +137,16 @@
     const url = URL.createObjectURL(blob);
     const im = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('这张图片无法读取')); i.src = url; });
     const w = im.naturalWidth, h = im.naturalHeight;
-    let previewUrl = url;
+    let previewUrl = url, previewBlob = null;
     const MAXP = 2400;
     if (Math.max(w, h) > MAXP) {
       const k = MAXP / Math.max(w, h);
       const cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
       cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height);
       const small = await new Promise((res) => cv.toBlob(res, blob.type === 'image/png' ? 'image/png' : 'image/jpeg', 0.9));
-      if (small) previewUrl = URL.createObjectURL(small);
+      if (small) { previewUrl = URL.createObjectURL(small); previewBlob = small; }
     }
-    return { key, blob, name, w, h, url, previewUrl, exportUrl: null, crop: crop || { zoom: 1, cx: 0.5, cy: 0.5 } };
+    return { key, blob, name, w, h, url, previewUrl, previewBlob, exportUrl: null, crop: crop || { zoom: 1, cx: 0.5, cy: 0.5 } };
   }
   function dropRecord(key) {
     const r = images[key]; if (!r) return;
@@ -1304,6 +1327,7 @@
         setSyncState('saving', `正在上传照片 ${i + 1} / ${miss.length}…`);
         const u = await api('PUT', 'img/' + miss[i], rec.blob, rec.origin.type);
         if (u.status !== 200 && u.status !== 409) throw new Error((u.json && u.json.error) || '照片上传失败，稍后自动重试');
+        keepPhoto(miss[i], rec);
       }
       if (!sync.at || sync.at <= started) { sync.dirty = false; saveSync(); }
       setSyncState(sync.dirty ? 'pending' : 'saved');
@@ -1320,26 +1344,31 @@
   window.addEventListener('beforeunload', (e) => { if (syncUid && (sync.dirty || pushing)) { e.preventDefault(); e.returnValue = ''; } });
   /** 从账号载入台历（换设备、或别的设备上改过） */
   /** 按云端记录取回一张图（自己的照片从账号取，示范照片从网站取，国风配图按参数重画） */
-  async function loadRec(k, m) {
-    let blob, known = null;
-    if (m.kind === 'upload') { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin' }); if (!r.ok) return null; blob = await r.blob(); }
+  async function loadRec(k, m, signal) {
+    let blob, known = null, fresh = false;
+    if (m.kind === 'upload') {
+      const c = await PHOTOS.get(m.hash);
+      if (c && c.blob) { blob = c.blob; if (c.w) known = { w: c.w, h: c.h, preview: c.preview }; }
+      else { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin', signal }); if (!r.ok) return null; blob = await r.blob(); fresh = true; }
+    }
     else if (m.kind === 'sample') { const r = await fetch(m.src); if (!r.ok) return null; blob = await r.blob(); }
     else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: m.w, h: m.h }, 0.92, 1400); blob = pr.blob; known = { w: m.w, h: m.h, preview: pr.preview }; }
     const rec = await makeRecord(k, blob, m.name, m.crop, known);
     rec.origin = m.kind === 'upload' ? { kind: 'upload', hash: m.hash, type: m.type } : m.kind === 'sample' ? { kind: 'sample', src: m.src } : { kind: 'gen', seed: m.seed, month: m.month, mood: m.mood };
+    if (fresh) keepPhoto(m.hash, rec);
     return rec;
   }
   /**
    * 从账号载入一份作品（换设备、别的设备上改过、或在「我的作品」里切换）。
    * smooth：先在后台把照片都取好，再一次换上，配一段和换尺寸一样的转场——不会先出现一本没照片的空台历。
    */
-  async function pull(p, doneMsg = '已载入你账号里的台历', smooth = false, beforeSwap = null) {
+  async function pull(p, doneMsg = '已载入你账号里的台历', smooth = false, beforeSwap = null, pre = null) {
     pulling = true;
     try {
       const keys = Object.keys(p.images); let done = 0;
       const dropAll = async () => { for (const k of Object.keys(images)) { const r = images[k]; delete images[k]; try { URL.revokeObjectURL(r.url); } catch (e) { /* ignore */ } } await DB.clear(); };
       if (smooth) {
-        const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k]).catch(() => null)));
+        const recs = pre || await Promise.all(keys.map((k) => loadRec(k, p.images[k]).catch(() => null)));
         if (beforeSwap) await beforeSwap();
         captureMorph();
         await dropAll();
@@ -1471,7 +1500,7 @@
   }
   const MORE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>';
   const drawerOn = () => { const w = $('acctDrawer'); return !!w && !w.hidden; };
-  let opening = false, shelfDragged = false;
+  let shelfDragged = false;
   /** 账号面板顶部：正在编辑的这份（封面与页面同一套排版） */
   function renderCur() {
     const box = $('dCur'); if (!box) return;
@@ -1538,6 +1567,7 @@
     box.scrollLeft = keep;
     // ⋯ 贴在每张封面自己的右上角（封面有横有竖，高低不一）
     box.querySelectorAll('.sh-item img').forEach(placeMore);
+    markOpening();
     backfillThumbs(works.projects);
     const tt = $('trashT'); tt.hidden = !works.trash.length; tt.textContent = `回收站 ${works.trash.length}`;
     const tl = $('trashList');
@@ -1557,23 +1587,45 @@
     // 正在编辑的那张卡片下方 / 书架下方
     (it.id === 'dCur' ? it.after(a) : $('works').after(a)); a.hidden = false;
   }
-  async function openWork(id, stay, card) {
-    if (opening) return;
+  /**
+   * 打开中的那一份：封面上扫一道金光；照片多、要等一会儿时，封面底部写「已取 / 共几张」。
+   * 面板重画（renderWorks）后照样标回去。
+   */
+  let openSeq = 0, openingId = null, openProg = '', openCtl = null, swapChain = Promise.resolve();
+  function markOpening() {
+    document.querySelectorAll('#works .sh-item').forEach((it) => {
+      const on = it.dataset.id === openingId; it.classList.toggle('loading', on);
+      const cv = it.querySelector('.sh-cover'); let t = cv && cv.querySelector('.sh-prog');
+      if (on && openProg && cv) { if (!t) { t = document.createElement('i'); t.className = 'sh-prog'; cv.appendChild(t); } t.textContent = openProg; } else if (t) t.remove();
+    });
+  }
+  async function openWork(id, stay) {
     if (id === sync.pid) { closeDrawer(); return; }
-    opening = true;
+    if (id === openingId) return; // 同一份已经在取了
+    // 正在取别的那份时又点了这一份：改成打开这一份，前一份没下完的照片停掉，把网速让出来（已下完的留在本机，下次打开更快）
+    const my = ++openSeq; const live = () => my === openSeq;
+    if (openCtl) openCtl.abort();
+    const ctl = openCtl = window.AbortController ? new AbortController() : null;
+    openingId = id; openProg = ''; markOpening();
     try {
       if (!await flush()) return;
-      if (card) card.classList.add('loading');
       const g = await api('GET', `project?id=${id}`);
+      if (!live()) return;
       if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
+      const p = g.json.project; const keys = Object.keys(p.images); let done = 0; const t0 = Date.now();
+      // 本机已有的照片一眨眼就好，不显示数字；要等的才数给用户看
+      const tick = () => { if (live() && keys.length > 1 && Date.now() - t0 > 400) { openProg = `${done} / ${keys.length}`; markOpening(); } };
+      const timer = setTimeout(tick, 420);
+      const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k], ctl && ctl.signal).catch(() => null).then((r) => { done++; tick(); return r; })));
+      clearTimeout(timer);
+      if (!live()) { recs.forEach((r) => { if (r) { URL.revokeObjectURL(r.url); if (r.previewUrl !== r.url) URL.revokeObjectURL(r.previewUrl); } }); return; }
       const w = works && works.projects.find((x) => x.id === id);
-      if (stay) await pull(g.json.project, `已打开「${workTitle(w || g.json.project)}」`, true);
-      else {
-        // 先在后台取好照片（封面上转一圈金线），再收起面板、换上新作品（和换尺寸同一段转场）
-        await pull(g.json.project, '', true, async () => { closeDrawer(); await sleep(260); });
-      }
+      // 照片都到了再换：收起面板、换上新作品（和换尺寸同一段转场）。两次换作品不会叠在一起
+      const run = swapChain.then(() => (stay ? pull(p, `已打开「${workTitle(w || p)}」`, true, null, recs) : pull(p, '', true, async () => { closeDrawer(); await sleep(260); }, recs)));
+      swapChain = run.catch(() => {});
+      await run;
       if (drawerOn()) renderWorks(false);
-    } finally { opening = false; if (card) card.classList.remove('loading'); }
+    } finally { if (live()) { openingId = null; openProg = ''; openCtl = null; markOpening(); } }
   }
   async function newWork() {
     if (!await flush()) return;
@@ -2014,7 +2066,7 @@
       if (shelfDragged) return;
       if (b.id === 'worksNew') return newWork();
       if (b.id === 'trashT') { const t = $('trashList'); t.hidden = !t.hidden; return; }
-      if (b.classList.contains('w-open')) { hideActs(); return openWork(id, false, it); }
+      if (b.classList.contains('w-open')) { hideActs(); return openWork(id, false); }
       if (b.classList.contains('w-more')) return toggleActs(it);
       if (b.dataset.wact) { const wid = b.closest('#wActs') ? $('wActs').dataset.id : id; hideActs(); return workAction(b.dataset.wact, wid); }
     };

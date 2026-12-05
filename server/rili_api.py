@@ -38,7 +38,8 @@ from urllib.parse import parse_qs
 ACCOUNT_API = os.environ.get('RILI_ACCOUNT_API', 'http://127.0.0.1:8094')
 ORIGINS = {o.strip() for o in os.environ.get('RILI_ORIGINS', 'https://theubai.cn,https://www.theubai.cn').split(',') if o.strip()}
 MAX_IMG = 25 * 1024 * 1024          # 单张照片上限
-MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限
+MAX_TOTAL = 400 * 1024 * 1024       # 每个账号的照片总量上限（免费）
+MAX_TOTAL_PRO = 2048 * 1024 * 1024  # 会员：2 GB
 MAX_JSON = 256 * 1024               # 设计数据上限
 PRICE_FEN = int(os.environ.get('RILI_PRICE_FEN', '9900'))      # 年度会员价：分（99 元）
 PLANS = {  # 年度 / 季度。台历是季节生意：旺季三个月，季度会员门槛低；四个季度 156 元，衬得年费划算
@@ -337,6 +338,15 @@ class Store:
             raise ApiError(400, '图片编号不对')
         return os.path.join(self.udir(uid), 'img', h)
 
+    def cap(self, uid):
+        """照片总量上限：会员 2 GB，免费 400 MB"""
+        return MAX_TOTAL_PRO if plan_of(self.base, uid)['plan'] == 'pro' else MAX_TOTAL
+
+    def full_msg(self, uid):
+        if self.cap(uid) == MAX_TOTAL_PRO:
+            return '账号里的照片已满 2 GB，请删掉一些作品再试'
+        return '账号里的照片已满 400 MB，请删掉一些作品再试；开通会员可存 2 GB'
+
     def used(self, uid):
         d = os.path.join(self.udir(uid), 'img')
         try:
@@ -439,8 +449,8 @@ class Store:
                 raise ApiError(409, '这张照片不在你的作品里')
             if self.has_img(uid, h):
                 return
-            if self.used(uid) + len(data) > MAX_TOTAL:
-                raise ApiError(413, '账号里的照片太多了（上限 400 MB），请删掉一些再试')
+            if self.used(uid) + len(data) > self.cap(uid):
+                raise ApiError(413, self.full_msg(uid))
             self._atomic_write(self.img_path(uid, h), data)
 
     def purge(self, uid):
@@ -517,8 +527,8 @@ class Store:
             if m.get('kind') == 'upload' and not self.has_img(uid, m['hash']):
                 f = os.path.join(self.gdir(token), 'img', m['hash'])
                 need += os.path.getsize(f) if os.path.exists(f) else 0
-        if self.used(uid) + need > MAX_TOTAL:
-            raise ApiError(413, '你账号里的照片太多了（上限 400 MB），请先删掉一些作品')
+        if self.used(uid) + need > self.cap(uid):
+            raise ApiError(413, self.full_msg(uid))
         proj = {'state': g['state'], 'images': g['images'], 'name': g.get('name') or '', 'thumb': g.get('thumb') or '', 'from': g.get('sender') or ''}
         res = self.create(uid, proj)  # 先建作品再放照片：照片一放进来就有作品引用，不会被清理
         with lock_for(uid):

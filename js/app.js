@@ -2394,8 +2394,8 @@
     try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   const startedHere = () => { try { return !!localStorage.getItem(STARTED); } catch (e) { return false; } };
-  async function afterLogin() {
-    enterEditor();
+  async function afterLogin(stayHome) {
+    if (stayHome) renderAcct(); else enterEditor(); // 刷新前停在首页：同步照做，画面留在首页
     await syncOnLogin();  // 先对齐账号里的台历，再处理模板
     loadWorks().catch(() => {}); // 作品名用在画面标题和导出文件名上
     const pg = pendingGift(); // 打开了别人送的链接
@@ -2686,7 +2686,7 @@
     const q = new URLSearchParams(location.search);
     const gt = q.get('gift');
     if (gt && /^[A-Za-z0-9_-]{12}$/.test(gt)) { setPendingGift({ token: gt }); history.replaceState(null, '', location.pathname); if (!loggedIn()) giftIn(gt); }
-    if (loggedIn()) { afterLogin(); loadPlan(); }
+    if (loggedIn()) { afterLogin(document.body.classList.contains('show-gallery')); loadPlan(); }
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
     if (q.get('out') === '1') toast('已退出登录');
     if (q.get('wx') === 'in' && loggedIn()) toast('已用微信登录');

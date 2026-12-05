@@ -2192,7 +2192,7 @@
     // 在微信里点「用微信登录」会整页跳走再回来：把要做的导出写进地址，回来接着导出（台历本身已存在这台设备上）
     if (pendingExport) history.replaceState(null, '', location.pathname + '?export=' + pendingExport);
     if (A && A.openSheet) A.openSheet(what, SRC);
-    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingExport ? '?export=' + pendingExport : ''))}#${what}`; // 台历存在本机，回来接着做
+    else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/?' + (pendingExport ? 'export=' + pendingExport : 'edit'))}#${what}`; // 台历存在本机，回来接着做
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
@@ -2403,7 +2403,7 @@
     if (drawerOn()) renderWorks();
     const t = takePendingTpl();
     if (t) { try { localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ } return useTemplate(t); } // 已有台历时会先确认
-    if (!photoKeys().length && STARTER) return applyTemplate(STARTER); // 账号里还没有台历：先给一本好看的样子，再换照片
+    if (!photoKeys().length && STARTER && !stayHome) return applyTemplate(STARTER); // 账号里还没有台历：先给一本好看的样子，再换照片（在首页时等点「回到我的台历」再给）
     try { localStorage.setItem(STARTED, '1'); } catch (e) { /* ignore */ }
   }
   document.querySelectorAll('[data-auth]').forEach((b) => b.addEventListener('click', () => openAuth(b.dataset.auth)));
@@ -2411,17 +2411,33 @@
   $('bandUse').onclick = () => useTemplate(TPL.find((x) => x.id === 'jiasi') || TPL[0]);
   $('openGallery').onclick = () => { document.body.classList.add('show-gallery'); buildGallery(); window.scrollTo(0, 0); };
   // 左上角「历 日历工房」：回到首页（编辑中的台历不受影响，首页上点「回到我的台历」继续）
-  document.querySelectorAll('.home-link').forEach((a) => a.addEventListener('click', (e) => {
-    e.preventDefault(); closeViewer(); closeDrawer();
+  document.querySelectorAll('.home-link').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); goHome(); }));
+  // 首页和编辑页各有自己的网址：首页 /rili/，编辑页 /rili/?edit（刷新、前进后退都停在对的那一页）
+  const goEditor = () => {
+    if (!photoKeys().length && STARTER) return startEditing(); // 账号里还没有台历：先给一本好看的样子
+    document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); });
+  };
+  const goHome = () => {
+    closeViewer(); closeDrawer();
     if (!document.body.classList.contains('guest')) { document.body.classList.add('show-gallery'); buildGallery(); }
     window.scrollTo(0, 0);
-  }));
-  $('backToEditor').onclick = () => { document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); }); };
-  // 刷新时停在原来的那一页：这个窗口里正在看首页，刷新后还是首页（只记在本窗口，新打开仍直接进编辑）
-  const ON_HOME = 'rlgf-on-home';
-  new MutationObserver(() => { try { if (document.body.classList.contains('show-gallery')) sessionStorage.setItem(ON_HOME, '1'); else sessionStorage.removeItem(ON_HOME); } catch (e) { /* ignore */ } })
-    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  const wasOnHome = () => { try { return sessionStorage.getItem(ON_HOME) === '1'; } catch (e) { return false; } };
+  };
+  $('backToEditor').onclick = goEditor;
+  const onHomeView = () => document.body.classList.contains('guest') || document.body.classList.contains('show-gallery');
+  let urlReady = false, popping = false;
+  function syncUrl(push) {
+    const want = location.pathname + (onHomeView() ? '' : '?edit');
+    if (location.pathname + location.search === want) return;
+    if (push) history.pushState(null, '', want); else history.replaceState(null, '', want);
+  }
+  new MutationObserver(() => { if (urlReady) syncUrl(!popping); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('popstate', () => {
+    const wantEdit = new URLSearchParams(location.search).has('edit');
+    popping = true;
+    if (wantEdit && onHomeView()) { if (document.body.classList.contains('guest')) syncUrl(false); else goEditor(); }
+    else if (!wantEdit && !onHomeView()) goHome();
+    popping = false;
+  });
 
   /* ================= 导出 ================= */
   let toastTimer = 0;
@@ -2672,8 +2688,8 @@
     bindViewZoom(); bindCanvas();
     const guestBack = !loggedIn() && !sync.uid && startedHere(); // 没注册、在这台设备上做过：直接回到编辑
     if (loggedIn() || guestBack) document.body.classList.remove('guest');
-    const q0 = new URLSearchParams(location.search);
-    if ((loggedIn() || guestBack) && wasOnHome() && !q0.has('export') && !q0.has('gift')) { document.body.classList.add('show-gallery'); buildGallery(); }
+    const q0 = new URLSearchParams(location.search); // 打开 /rili/ 是首页；/rili/?edit 才进编辑（导出、收礼物、刚确认邮箱也直接进编辑）
+    if ((loggedIn() || guestBack) && !['edit', 'export', 'gift', 'verified'].some((k) => q0.has(k))) { document.body.classList.add('show-gallery'); buildGallery(); }
     if (loggedIn()) renderAll(); else if (!guestBack) showGuest();
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }
@@ -2693,6 +2709,7 @@
     const ex = q.get('export');
     if (ex && GATE[ex]) { if (loggedIn()) setTimeout(() => runExport(ex), 600); else gateDialog(ex); }
     if (q.has('verified') || q.has('export') || q.has('out') || q.has('wx')) history.replaceState(null, '', location.pathname);
+    syncUrl(false); urlReady = true;
   }
   // 自动化验收用
   window.__rlgf = { get sync() { return sync; }, push, get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };

@@ -1344,12 +1344,33 @@
   window.addEventListener('beforeunload', (e) => { if (syncUid && (sync.dirty || pushing)) { e.preventDefault(); e.returnValue = ''; } });
   /** 从账号载入台历（换设备、或别的设备上改过） */
   /** 按云端记录取回一张图（自己的照片从账号取，示范照片从网站取，国风配图按参数重画） */
-  async function loadRec(k, m, signal) {
+  /**
+   * 正在下载的照片按指纹记着：同一张只下一次（几份作品共用、来回切换都接着下，不从头来）。
+   * 换去别的作品时，只停掉新作品用不到的那些，把网速让出来。mine：是「我的作品」里点开时发起的，可以停。
+   */
+  const inflight = new Map();
+  function fetchPhoto(hash, mine) {
+    let f = inflight.get(hash);
+    if (f) { if (!mine) f.mine = false; return f.p; }
+    const ctl = window.AbortController ? new AbortController() : null;
+    f = { ctl, mine: !!mine };
+    const forget = () => { if (inflight.get(hash) === f) inflight.delete(hash); };
+    f.p = fetch(API + 'img/' + hash, { credentials: 'same-origin', signal: ctl ? ctl.signal : undefined })
+      .then((r) => (r.ok ? r.blob() : null))
+      // 下完后再记一分钟：缩预览图、存进本机要一点时间，这期间切回来也不用重下
+      .then((b) => { if (b) { f.done = true; setTimeout(forget, 60000); } else forget(); return b; }, (e) => { forget(); throw e; });
+    inflight.set(hash, f); return f.p;
+  }
+  const stopPhotos = (keep) => inflight.forEach((f, h) => { if (f.mine && !f.done && !(keep && keep.has(h))) { inflight.delete(h); if (f.ctl) f.ctl.abort(); } });
+  // 不马上停：用户可能来回乱点，停在某一份上 2.5 秒才算选定，再停掉这一份用不到的
+  let wantPhotos = new Set(), stopTimer = 0;
+  const settlePhotos = (want) => { wantPhotos = want; clearTimeout(stopTimer); stopTimer = setTimeout(() => stopPhotos(wantPhotos), 2500); };
+  async function loadRec(k, m, mine) {
     let blob, known = null, fresh = false;
     if (m.kind === 'upload') {
       const c = await PHOTOS.get(m.hash);
       if (c && c.blob) { blob = c.blob; if (c.w) known = { w: c.w, h: c.h, preview: c.preview }; }
-      else { const r = await fetch(API + 'img/' + m.hash, { credentials: 'same-origin', signal }); if (!r.ok) return null; blob = await r.blob(); fresh = true; }
+      else { blob = await fetchPhoto(m.hash, mine); if (!blob) return null; fresh = true; }
     }
     else if (m.kind === 'sample') { const r = await fetch(m.src); if (!r.ok) return null; blob = await r.blob(); }
     else { const pr = await ART.paintPair({ seed: m.seed, month: m.month, mood: m.mood, w: m.w, h: m.h }, 0.92, 1400); blob = pr.blob; known = { w: m.w, h: m.h, preview: pr.preview }; }
@@ -1591,7 +1612,7 @@
    * 打开中的那一份：封面上扫一道金光；照片多、要等一会儿时，封面底部写「已取 / 共几张」。
    * 面板重画（renderWorks）后照样标回去。
    */
-  let openSeq = 0, openingId = null, openProg = '', openCtl = null, swapChain = Promise.resolve();
+  let openSeq = 0, openingId = null, openProg = '', swapChain = Promise.resolve(), closingForSwap = false;
   function markOpening() {
     document.querySelectorAll('#works .sh-item').forEach((it) => {
       const on = it.dataset.id === openingId; it.classList.toggle('loading', on);
@@ -1599,13 +1620,14 @@
       if (on && openProg && cv) { if (!t) { t = document.createElement('i'); t.className = 'sh-prog'; cv.appendChild(t); } t.textContent = openProg; } else if (t) t.remove();
     });
   }
+  /** 不换了（点回正在编辑的这份、点「继续制作」、新建、关掉面板）：正在取的那份停下，不会过一会儿突然换过去 */
+  function cancelOpen() { if (!openingId) return; ++openSeq; openingId = null; openProg = ''; settlePhotos(new Set()); markOpening(); }
+  const dropRecs = (recs) => recs.forEach((r) => { if (r) { URL.revokeObjectURL(r.url); if (r.previewUrl !== r.url) URL.revokeObjectURL(r.previewUrl); } });
   async function openWork(id, stay) {
-    if (id === sync.pid) { closeDrawer(); return; }
+    if (id === sync.pid) { cancelOpen(); closeDrawer(); return; }
     if (id === openingId) return; // 同一份已经在取了
-    // 正在取别的那份时又点了这一份：改成打开这一份，前一份没下完的照片停掉，把网速让出来（已下完的留在本机，下次打开更快）
+    // 正在取别的那份时又点了这一份：改成打开这一份（随便来回点都行，已下完的照片留在本机，下到一半的接着下）
     const my = ++openSeq; const live = () => my === openSeq;
-    if (openCtl) openCtl.abort();
-    const ctl = openCtl = window.AbortController ? new AbortController() : null;
     openingId = id; openProg = ''; markOpening();
     try {
       if (!await flush()) return;
@@ -1616,16 +1638,19 @@
       // 本机已有的照片一眨眼就好，不显示数字；要等的才数给用户看
       const tick = () => { if (live() && keys.length > 1 && Date.now() - t0 > 400) { openProg = `${done} / ${keys.length}`; markOpening(); } };
       const timer = setTimeout(tick, 420);
-      const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k], ctl && ctl.signal).catch(() => null).then((r) => { done++; tick(); return r; })));
+      settlePhotos(new Set(keys.map((k) => p.images[k].hash).filter(Boolean))); // 前一份用不到的过一会儿停掉，用得到的接着下
+      const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k], true).catch(() => null).then((r) => { done++; tick(); return r; })));
       clearTimeout(timer);
-      if (!live()) { recs.forEach((r) => { if (r) { URL.revokeObjectURL(r.url); if (r.previewUrl !== r.url) URL.revokeObjectURL(r.previewUrl); } }); return; }
+      if (!live()) return dropRecs(recs);
+      // 等照片这会儿，用户可能还在改正在编辑的这份：换之前再存一次，一点不丢
+      if (!await flush() || !live()) return dropRecs(recs);
       const w = works && works.projects.find((x) => x.id === id);
       // 照片都到了再换：收起面板、换上新作品（和换尺寸同一段转场）。两次换作品不会叠在一起
-      const run = swapChain.then(() => (stay ? pull(p, `已打开「${workTitle(w || p)}」`, true, null, recs) : pull(p, '', true, async () => { closeDrawer(); await sleep(260); }, recs)));
+      const run = swapChain.then(() => (stay ? pull(p, `已打开「${workTitle(w || p)}」`, true, null, recs) : pull(p, '', true, async () => { closingForSwap = true; closeDrawer(); closingForSwap = false; await sleep(260); }, recs)));
       swapChain = run.catch(() => {});
       await run;
       if (drawerOn()) renderWorks(false);
-    } finally { if (live()) { openingId = null; openProg = ''; openCtl = null; markOpening(); } }
+    } finally { if (live()) { openingId = null; openProg = ''; markOpening(); } }
   }
   async function newWork() {
     if (!await flush()) return;
@@ -2038,6 +2063,7 @@
     setTimeout(() => w.querySelector('.drawer').focus(), 60);
   }
   function closeDrawer() {
+    if (!closingForSwap) cancelOpen();
     const w = $('acctDrawer'); if (!w || w.hidden) return;
     w.classList.remove('on'); document.documentElement.classList.remove('d-lock');
     const wb = $('whoBtn'); if (wb) wb.setAttribute('aria-expanded', 'false');

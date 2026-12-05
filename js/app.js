@@ -2417,6 +2417,11 @@
     window.scrollTo(0, 0);
   }));
   $('backToEditor').onclick = () => { document.body.classList.remove('show-gallery'); requestAnimationFrame(() => { renderAll(); }); };
+  // 刷新时停在原来的那一页：这个窗口里正在看首页，刷新后还是首页（只记在本窗口，新打开仍直接进编辑）
+  const ON_HOME = 'rlgf-on-home';
+  new MutationObserver(() => { try { if (document.body.classList.contains('show-gallery')) sessionStorage.setItem(ON_HOME, '1'); else sessionStorage.removeItem(ON_HOME); } catch (e) { /* ignore */ } })
+    .observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  const wasOnHome = () => { try { return sessionStorage.getItem(ON_HOME) === '1'; } catch (e) { return false; } };
 
   /* ================= 导出 ================= */
   let toastTimer = 0;
@@ -2667,6 +2672,8 @@
     bindViewZoom(); bindCanvas();
     const guestBack = !loggedIn() && !sync.uid && startedHere(); // 没注册、在这台设备上做过：直接回到编辑
     if (loggedIn() || guestBack) document.body.classList.remove('guest');
+    const q0 = new URLSearchParams(location.search);
+    if ((loggedIn() || guestBack) && wasOnHome() && !q0.has('export') && !q0.has('gift')) { document.body.classList.add('show-gallery'); buildGallery(); }
     if (loggedIn()) renderAll(); else if (!guestBack) showGuest();
     const recs = await DB.all();
     for (const r of recs || []) { if (r && r.blob) { try { images[r.key] = await makeRecord(r.key, r.blob, r.name, r.crop); images[r.key].origin = r.origin || null; } catch (e) { /* 忽略损坏记录 */ } } }

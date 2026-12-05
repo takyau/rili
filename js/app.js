@@ -2179,6 +2179,7 @@
         [['先不退出', 'ghost', () => { closeModal(); res(false); }], ['仍然退出', 'primary', () => { closeModal(); res(true); }]]));
       if (!go) return;
     }
+    try { sessionStorage.setItem(WX_TRY, '1'); sessionStorage.setItem('ubai-no-auto', '1'); } catch (e) { /* ignore */ } // 退出后这次不再自动用微信登录
     try { if (A) { if (A.forget) A.forget(); await A.api('logout', {}); A.reset(null); } else await fetch('/account/api/logout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); } catch (e) { /* ignore */ }
     if (!sync.dirty) await clearLocal(); else { syncUid = null; setSyncState(''); }
     ME = null; closeModal(); showGuest(); window.scrollTo(0, 0);
@@ -2188,12 +2189,15 @@
   /** 在本页盖一层账号页（和 theubai.cn 其他页面一致）；账号脚本没加载到时直接跳转账号页，登好再回来 */
   function openAuth(what) {
     const A = ACC();
+    // 在微信里点「用微信登录」会整页跳走再回来：把要做的导出写进地址，回来接着导出（台历本身已存在这台设备上）
+    if (pendingExport) history.replaceState(null, '', location.pathname + '?export=' + pendingExport);
     if (A && A.openSheet) A.openSheet(what, SRC);
     else location.href = `/account/?src=${SRC}&next=${encodeURIComponent('/rili/' + (pendingExport ? '?export=' + pendingExport : ''))}#${what}`; // 台历存在本机，回来接着做
   }
   window.addEventListener('message', (e) => {
     if (e.origin !== location.origin || !e.data) return;
     // 关掉账号页：只有原本登录着、现在退出了，才清掉本机副本；没登录的人在试用，作品留着
+    if (e.data.ubai === 'close' || e.data.ubai === 'auth') { if (/[?&]export=/.test(location.search)) history.replaceState(null, '', location.pathname); }
     if (e.data.ubai === 'close') { setTimeout(async () => { if (!loggedIn() && syncUid) { ME = null; if (!sync.dirty) await clearLocal(); else syncUid = null; showGuest(); window.scrollTo(0, 0); } else { renderAcct(); if (!syncUid) setSyncState(''); } loadPlan(); }, 380); return; }
     if (e.data.ubai !== 'auth') return;
     setTimeout(async () => {
@@ -2645,7 +2649,18 @@
   }
 
   /* ================= 启动 ================= */
+  /** 微信里打开、没登录、以前在这台手机上做过台历：悄悄用微信认一次（这个微信连着账号就直接登录，没连着就原样回来，不打扰） */
+  const WX_TRY = 'rili.wxtry';
+  function wxQuiet() {
+    if (!/MicroMessenger/i.test(navigator.userAgent) || loggedIn() || !startedHere()) return false;
+    const q = new URLSearchParams(location.search);
+    if (q.has('wx') || q.has('out') || q.has('gift')) return false;
+    try { if (sessionStorage.getItem(WX_TRY) || sessionStorage.getItem('ubai-no-auto')) return false; sessionStorage.setItem(WX_TRY, '1'); } catch (e) { return false; }
+    location.replace('/account/api/wx/start?quiet=1&next=' + encodeURIComponent(location.pathname + location.search));
+    return true;
+  }
   async function boot() {
+    if (wxQuiet()) return;
     buildControls();
     if (farPay() && $('photoTip')) $('photoTip').textContent = '拖动取景 · 双指缩放'; // 手机、平板没有滚轮
     syncers.forEach((f) => f());
@@ -2667,9 +2682,10 @@
     if (loggedIn()) { afterLogin(); loadPlan(); }
     if (q.get('verified') === '1') toast('邮箱已确认，开始做你的台历吧');
     if (q.get('out') === '1') toast('已退出登录');
+    if (q.get('wx') === 'in' && loggedIn()) toast('已用微信登录');
     const ex = q.get('export');
     if (ex && GATE[ex]) { if (loggedIn()) setTimeout(() => runExport(ex), 600); else gateDialog(ex); }
-    if (q.has('verified') || q.has('export') || q.has('out')) history.replaceState(null, '', location.pathname);
+    if (q.has('verified') || q.has('export') || q.has('out') || q.has('wx')) history.replaceState(null, '', location.pathname);
   }
   // 自动化验收用
   window.__rlgf = { get sync() { return sync; }, push, get state() { return state; }, images, renderAll, placeFiles, goPage, pressSpec, pages, exportCtx, ensureExportUrls, resolveImg };

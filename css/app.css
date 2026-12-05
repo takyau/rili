@@ -1584,3 +1584,8 @@ button.pro-tag.on { cursor: default; }
 /* 我的作品：正在编辑的这份排第一，封面外一圈香槟金、名字用酒红，不加字 */
 .sh-item.is-cur img { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4px var(--gold-2), 0 8px 20px rgba(40,20,10,.16); }
 .sh-item.is-cur .w-open b { color: var(--wine-1); }
+.pay-perk span { display: block; }
+.pay-perk span + span { margin-top: 2px; }
+/* 提示条：按内容自己定宽（原来贴着屏幕中线，手机上只剩半屏宽、一句话折成四行）；手机上浮在底部菜单之上，不压住菜单 */
+.toast { width: max-content; max-width: min(560px, calc(100vw - 32px)); box-sizing: border-box; }
+@media (max-width: 900px) { .toast { bottom: calc(80px + env(safe-area-inset-bottom)); } }

@@ -100,7 +100,7 @@
     }));
     const tx = async (mode, fn) => { const db = await open(); return new Promise((res, rej) => { const t = db.transaction('images', mode); const out = fn(t.objectStore('images')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); }); };
     return {
-      put: (r, quiet) => { if (!quiet) onLocalChange(); return tx('readwrite', (st) => st.put({ key: r.key, blob: r.blob, w: r.w, h: r.h, name: r.name, crop: r.crop, origin: r.origin || null })).catch(() => {}); },
+      put: (r, quiet) => { if (!quiet) { saveTipShown = ''; onLocalChange(); } return tx('readwrite', (st) => st.put({ key: r.key, blob: r.blob, w: r.w, h: r.h, name: r.name, crop: r.crop, origin: r.origin || null })).catch(() => {}); },
       del: (key) => { onLocalChange(); return tx('readwrite', (st) => st.delete(key)).catch(() => {}); },
       clear: () => tx('readwrite', (st) => st.clear()).catch(() => {}),
       all: () => tx('readonly', (st) => st.getAll()).catch(() => [])
@@ -1221,7 +1221,7 @@
     const r = await fetch(API + path, o); let j = null; try { j = await r.json(); } catch (e) { /* ignore */ }
     return { status: r.status, json: j };
   }
-  let syncText = '';
+  let syncText = '', saveTipShown = '';
   function setSyncState(s, detail) {
     const el = $('syncState'); if (!el) return;
     const map = { saved: ['已保存到账号', 'ok'], pending: ['有改动，稍后自动保存', ''], saving: [detail || '正在保存到账号…', 'busy'], offline: ['网络断开，恢复后自动保存', 'warn'], error: [detail || '保存失败，稍后自动重试', 'warn'], '': ['', ''] };
@@ -1330,10 +1330,13 @@
         keepPhoto(miss[i], rec);
       }
       if (!sync.at || sync.at <= started) { sync.dirty = false; saveSync(); }
-      setSyncState(sync.dirty ? 'pending' : 'saved');
+      setSyncState(sync.dirty ? 'pending' : 'saved'); saveTipShown = '';
       if (drawerOn()) renderWorks(false);
     } catch (e) {
-      setSyncState(navigator.onLine === false ? 'offline' : 'error', e.message);
+      // 顶栏那一格只放得下短短一句：长的原因（比如照片空间满了）顶栏写「没存进账号」，整句在下方提示一次，不每次重试都弹
+      const msg = e.message || '', long = msg.length > 16;
+      setSyncState(navigator.onLine === false ? 'offline' : 'error', long ? '没存进账号' : msg);
+      if (long && navigator.onLine !== false && msg !== saveTipShown) { saveTipShown = msg; toast(msg, 9000); }
       retryTimer = setTimeout(push, 20000);
     } finally {
       pushing = false;
@@ -1880,6 +1883,8 @@
   }));
   const yuan = (fen) => (fen % 100 ? (fen / 100).toFixed(2) : String(fen / 100));
   const cnDate = (d) => { const [y, m, dd] = String(d || '').split('-').map(Number); return y ? `${y} 年 ${m} 月 ${dd} 日` : ''; };
+  // 会员有什么：两行，各一句（不用列表、不加图标）
+  const PERKS = '<span>月历页不印署名，或换成你自己的</span><span>照片可存 2 GB</span>';
   async function payDialog(want, plan = 'year') {
     const plans = PLAN.pay.plans || { year: PLAN.pay.price };
     const save = plans.quarter ? plans.quarter * 4 - plans.year : 0;
@@ -1901,7 +1906,7 @@
       const my = ++turn;
       if ($('payPlans')) $('payPlans').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === pl));
       $('payAmt').textContent = yuan(plans[pl]); $('payUnit').textContent = pl === 'quarter' ? '元 / 季度' : '元 / 年';
-      $('payPerk').textContent = renew ? `现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}` : '月历页不印署名，或换成你自己的';
+      $('payPerk').innerHTML = renew ? esc(`现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}`) : PERKS;
       const box = $('payQr'), tip = $('payTip');
       box.classList.remove('off'); delete box.dataset.no; box.innerHTML = '<i class="pay-wait" aria-hidden="true"></i>';
       let r;
@@ -1937,7 +1942,7 @@
     const pick = (pl) => {
       if ($('payPlans')) $('payPlans').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.v === pl));
       $('payAmt').textContent = yuan(plans[pl]); $('payUnit').textContent = pl === 'quarter' ? '元 / 季度' : '元 / 年';
-      $('payPerk').textContent = renew ? `现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}` : '月历页不印署名，或换成你自己的';
+      $('payPerk').innerHTML = renew ? esc(`现在到 ${cnDate(PLAN.until)}，续费后再加${pl === 'quarter' ? '三个月' : '一年'}`) : PERKS;
     };
     if ($('payPlans')) $('payPlans').onclick = (e) => { const b = e.target.closest('button'); if (b && !b.classList.contains('on')) pick(b.dataset.v); };
     pick(plans[plan] ? plan : 'year');

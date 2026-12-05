@@ -1577,6 +1577,10 @@ button.pro-tag.on { cursor: default; }
 .ym.full em { top: 42%; background: radial-gradient(circle, #c9954a 1.2px, transparent 1.6px) 1px 2px / 7px 6px, repeating-linear-gradient(0deg, transparent 0 4px, rgba(123,26,44,.14) 4px 5px); }
 .year-info button.on .ym { border-color: var(--wine-1); }
 .year-info button:hover .ym b { height: 48%; } .year-info button:hover .ym.full b { height: 30%; }
-/* 打开中、照片要等一会儿：封面底部一枚小签「已取 / 共几张」 */
-.sh-prog { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 1px 10px; border-radius: 999px; background: rgba(94,18,34,.88); color: #f1d29b; font: 500 17px/1.45 -apple-system, "PingFang SC", sans-serif; font-style: normal; font-variant-numeric: tabular-nums; letter-spacing: .04em; white-space: nowrap; box-shadow: 0 2px 8px rgba(40,8,16,.25); pointer-events: none; animation: progIn .25s ease-out; z-index: 1; }
+/* 打开中、照片要等一会儿：封面下方一条细香槟金线，取一张走一截（不写字） */
+.sh-prog { position: absolute; left: 50%; bottom: -9px; height: 3px; transform: translateX(-50%); border-radius: 2px; background: rgba(217,169,92,.2); overflow: hidden; pointer-events: none; animation: progIn .25s ease-out; }
+.sh-prog span { display: block; height: 100%; width: 0; border-radius: 2px; background: linear-gradient(90deg, #ecc888, #c9954a); box-shadow: 0 0 6px rgba(217,169,92,.55); transition: width .35s cubic-bezier(.2,.8,.2,1); }
 @keyframes progIn { from { opacity: 0; transform: translate(-50%, 4px); } }
+/* 我的作品：正在编辑的这份排第一，封面外一圈香槟金、名字用酒红，不加字 */
+.sh-item.is-cur img { box-shadow: 0 0 0 2.5px #fff, 0 0 0 4px var(--gold-2), 0 8px 20px rgba(40,20,10,.16); }
+.sh-item.is-cur .w-open b { color: var(--wine-1); }

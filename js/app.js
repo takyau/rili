@@ -1577,11 +1577,13 @@
     if (fetchList || !works) { try { await loadWorks(); } catch (e) { /* 断网：沿用上次的列表 */ } }
     if (!works || !$('works')) return;
     renderCur(); hideActs();
-    const others = works.projects.filter((w) => w.id !== sync.pid);
+    // 正在编辑的这份也放进来，排第一个、描一圈香槟金（不写字）；点它就是继续编辑
+    const curW = works.projects.find((w) => w.id === sync.pid);
+    const others = (curW ? [curW] : []).concat(works.projects.filter((w) => w.id !== sync.pid));
     $('dWorksN').textContent = works.projects.length > 1 ? works.projects.length : '';
     const keep = box.scrollLeft;
     box.innerHTML = `<button type="button" class="sh-new" id="worksNew" aria-label="新建一份作品"><span class="sh-cover"><i aria-hidden="true"></i></span><b>新建</b></button>`
-      + others.map((w) => `<div class="sh-item" data-id="${w.id}">
+      + others.map((w) => `<div class="sh-item${w === curW ? ' is-cur' : ''}" data-id="${w.id}"${w === curW ? ' aria-current="true"' : ''}>
         <button type="button" class="w-open" title="${esc(workTitle(w))}"><span class="sh-cover">${w.thumb ? `<img src="${w.thumb}" alt="" draggable="false">` : ''}</span><b>${esc(workTitle(w))}</b></button>
         <button type="button" class="w-more" aria-label="改名、复制、删除">${MORE_ICON}</button>
       </div>`).join('');
@@ -1609,34 +1611,38 @@
     (it.id === 'dCur' ? it.after(a) : $('works').after(a)); a.hidden = false;
   }
   /**
-   * 打开中的那一份：封面上扫一道金光；照片多、要等一会儿时，封面底部写「已取 / 共几张」。
+   * 打开中的那一份：封面上扫一道金光；照片多、要等一会儿时，封面下方一条细金线，取一张走一截，走满就换过去（不写字）。
    * 面板重画（renderWorks）后照样标回去。
    */
-  let openSeq = 0, openingId = null, openProg = '', swapChain = Promise.resolve(), closingForSwap = false;
+  let openSeq = 0, openingId = null, openProg = null, swapChain = Promise.resolve(), closingForSwap = false;
   function markOpening() {
     document.querySelectorAll('#works .sh-item').forEach((it) => {
       const on = it.dataset.id === openingId; it.classList.toggle('loading', on);
       const cv = it.querySelector('.sh-cover'); let t = cv && cv.querySelector('.sh-prog');
-      if (on && openProg && cv) { if (!t) { t = document.createElement('i'); t.className = 'sh-prog'; cv.appendChild(t); } t.textContent = openProg; } else if (t) t.remove();
+      if (on && openProg !== null && cv) {
+        if (!t) { t = document.createElement('i'); t.className = 'sh-prog'; t.setAttribute('aria-hidden', 'true'); t.innerHTML = '<span></span>'; cv.appendChild(t); }
+        const img = cv.querySelector('img'); t.style.width = `${img ? img.offsetWidth : 78}px`; // 和封面一样宽
+        t.firstChild.style.width = `${Math.round(openProg * 1000) / 10}%`;
+      } else if (t) t.remove();
     });
   }
   /** 不换了（点回正在编辑的这份、点「继续制作」、新建、关掉面板）：正在取的那份停下，不会过一会儿突然换过去 */
-  function cancelOpen() { if (!openingId) return; ++openSeq; openingId = null; openProg = ''; settlePhotos(new Set()); markOpening(); }
+  function cancelOpen() { if (!openingId) return; ++openSeq; openingId = null; openProg = null; settlePhotos(new Set()); markOpening(); }
   const dropRecs = (recs) => recs.forEach((r) => { if (r) { URL.revokeObjectURL(r.url); if (r.previewUrl !== r.url) URL.revokeObjectURL(r.previewUrl); } });
   async function openWork(id, stay) {
     if (id === sync.pid) { cancelOpen(); closeDrawer(); return; }
     if (id === openingId) return; // 同一份已经在取了
     // 正在取别的那份时又点了这一份：改成打开这一份（随便来回点都行，已下完的照片留在本机，下到一半的接着下）
     const my = ++openSeq; const live = () => my === openSeq;
-    openingId = id; openProg = ''; markOpening();
+    openingId = id; openProg = null; markOpening();
     try {
       if (!await flush()) return;
       const g = await api('GET', `project?id=${id}`);
       if (!live()) return;
       if (g.status !== 200 || !g.json.project) { toast('打不开这份作品，请稍后再试'); return renderWorks(); }
       const p = g.json.project; const keys = Object.keys(p.images); let done = 0; const t0 = Date.now();
-      // 本机已有的照片一眨眼就好，不显示数字；要等的才数给用户看
-      const tick = () => { if (live() && keys.length > 1 && Date.now() - t0 > 400) { openProg = `${done} / ${keys.length}`; markOpening(); } };
+      // 本机已有的照片一眨眼就好，不出进度条；要等的才出
+      const tick = () => { if (live() && keys.length > 1 && Date.now() - t0 > 400) { openProg = done / keys.length; markOpening(); } };
       const timer = setTimeout(tick, 420);
       settlePhotos(new Set(keys.map((k) => p.images[k].hash).filter(Boolean))); // 前一份用不到的过一会儿停掉，用得到的接着下
       const recs = await Promise.all(keys.map((k) => loadRec(k, p.images[k], true).catch(() => null).then((r) => { done++; tick(); return r; })));
@@ -1650,7 +1656,7 @@
       swapChain = run.catch(() => {});
       await run;
       if (drawerOn()) renderWorks(false);
-    } finally { if (live()) { openingId = null; openProg = ''; markOpening(); } }
+    } finally { if (live()) { openingId = null; openProg = null; markOpening(); } }
   }
   async function newWork() {
     if (!await flush()) return;

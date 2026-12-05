@@ -1348,8 +1348,9 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .w-acts button[data-wact="del"]:hover { border-color: var(--wine-1); color: var(--wine-1); }
 @keyframes actsIn { from { opacity: 0; transform: translateY(-6px); } }
 /* 打开中：封面上一道香槟金的光从左扫到右 */
-.loading .sh-cover::after { content: ''; position: absolute; inset: auto 0 0; margin: 0 auto; width: var(--cw, 96px); height: 100%; background: linear-gradient(100deg, transparent 30%, rgba(241,210,155,.75) 50%, transparent 70%) no-repeat; background-size: 250% 100%; animation: sweep 1s linear infinite; pointer-events: none; mix-blend-mode: screen; }
-.loading img { transform: scale(.97); }
+/* 光只落在封面图上（横版封面上方是空的，不能扫到空白处） */
+.loading .sh-cover img { transform: scale(.97); -webkit-mask-image: linear-gradient(100deg, #000 35%, rgba(0,0,0,.55) 50%, #000 65%); mask-image: linear-gradient(100deg, #000 35%, rgba(0,0,0,.55) 50%, #000 65%); -webkit-mask-size: 250% 100%; mask-size: 250% 100%; -webkit-mask-repeat: repeat; mask-repeat: repeat; animation: coverSweep 1.1s linear infinite; }
+@keyframes coverSweep { from { -webkit-mask-position: 120% 0; mask-position: 120% 0; } to { -webkit-mask-position: -120% 0; mask-position: -120% 0; } }
 @keyframes sweep { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 /* 回收站 */
 .trash { margin: 0 26px 14px; border-top: 1px solid var(--line); }
@@ -1358,7 +1359,7 @@ body.boot .workspace, body.boot .workspace .panel, body.boot .workspace .panel .
 .w-del .sh-cover { height: 40px; width: 40px; flex: none; align-items: center; }
 .w-del .sh-cover img { max-width: 40px; max-height: 40px; opacity: .6; box-shadow: 0 1px 4px rgba(40,20,10,.14); }
 .w-del b { flex: 1; min-width: 0; font-weight: 400; color: var(--sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (prefers-reduced-motion: reduce) { .sh-cover img, .sh-new .sh-cover i, .w-acts { transition: none; animation: none; } .loading .sh-cover::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sh-cover img, .sh-new .sh-cover i, .w-acts { transition: none; animation: none; } .loading .sh-cover img { animation: none; } }
 
 /* 作品名：最多两行，不再「2027 年 …」 */
 .sh-item, .sh-new { width: 112px; }

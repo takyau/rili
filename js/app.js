@@ -1661,7 +1661,12 @@
       if (drawerOn()) renderWorks(false);
     } finally { if (live()) { openingId = null; openProg = null; markOpening(); } }
   }
+  let newBusy = false;  // 连点「新建」只建一份
   async function newWork() {
+    if (newBusy) return; newBusy = true;
+    try { await newWork0(); } finally { newBusy = false; }
+  }
+  async function newWork0() {
     if (!await flush()) return;
     closeDrawer();
     const blank = sanitize(null);
@@ -1726,7 +1731,12 @@
    *   3. 封面缩小、飞进右上角的头像（存进「我的作品」），头像亮一圈金边；
    *   4. 同时台历用换尺寸同一段转场，换成收到的这一本。
    */
+  let giftBusy = false;  // 连点「收下」只收一份
   async function acceptGift(token) {
+    if (giftBusy) return; giftBusy = true;
+    try { await acceptGift0(token); } finally { giftBusy = false; }
+  }
+  async function acceptGift0(token) {
     if (!loggedIn()) { closeModal(); setPendingGift({ token, accept: true }); return openAuth('login'); } // 登录后自动收下
     setPendingGift(null);
     if (document.body.classList.contains('guest')) enterEditor();
@@ -2328,7 +2338,10 @@
     } else applyTemplate(t);
   }
   /** 套用模板：按印刷分辨率重新绘制每一页的配图 */
+  let tplSeq = 0;  // 套用模板还在画时又换了别的模板 / 自己换了照片：旧的图晚回来直接丢掉，不盖住新的
   async function applyTemplate(t) {
+    const my = ++tplSeq;
+    const stale = (key, rec) => { if (my === tplSeq && !images[key]) return false; try { URL.revokeObjectURL(rec.url); if (rec.previewUrl && rec.previewUrl !== rec.url) URL.revokeObjectURL(rec.previewUrl); } catch (e) { /* ignore */ } return true; };
     closeViewer(); enterEditor();
     Object.assign(state, tplState(t), { guides: true, headerText: state.headerText, monthTexts: state.monthTexts, strip: state.strip });
     for (const k of photoKeys()) dropRecord(k); // 企业标志和页眉文字保留
@@ -2339,6 +2352,7 @@
       await Promise.all(ps.map((pg, i) => {
         const [src, cx, cy] = t.photos[pageMonth(pg)];
         return fetch(src).then((r) => r.blob()).then((b) => makeRecord(pg.key, b, src.split('/').pop(), { zoom: 1, cx, cy })).then((rec) => {
+          if (stale(pg.key, rec)) return;
           rec.origin = { kind: 'sample', src };
           images[pg.key] = rec; DB.put(rec); done++;
           toast(`正在载入「${t.name}」照片 ${done} / ${ps.length}…`, 0);
@@ -2346,6 +2360,7 @@
           scheduleFilm();
         });
       }));
+      if (my !== tplSeq) return;
       try { localStorage.setItem(STARTED, '1'); localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ }
       renderAll();
       toast(`已套用「${t.name}」。示范照片仅供预览，正式印刷请换成你自己的照片`, 5000);
@@ -2362,12 +2377,14 @@
     await Promise.all(order.map((i) => ART.paintPair({ seed: t.seed, month: pageMonth(ps[i]), mood: t.mood, w, h }, 0.92, 1400)
       .then((r) => makeRecord(ps[i].key, r.blob, `${t.name} · ${ps[i].label}.jpg`, null, { w, h, preview: r.preview }))
       .then((rec) => {
+        if (stale(ps[i].key, rec)) return;
         rec.origin = { kind: 'gen', seed: t.seed, month: pageMonth(ps[i]), mood: t.mood };
         images[ps[i].key] = rec; DB.put(rec); done++;
         toast(`正在绘制「${t.name}」配图 ${done} / ${ps.length}…`, 0);
         if (i === state.page) renderMain();
         scheduleFilm();
       })));
+    if (my !== tplSeq) return;
     try { localStorage.setItem(STARTED, '1'); localStorage.removeItem(PENDING_TPL); } catch (e) { /* ignore */ }
     renderAll();
     toast(`已套用「${t.name}」。点页面上的照片可以拖动取景，用「选择照片」换成你自己的`, 4500);
